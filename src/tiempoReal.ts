@@ -1,5 +1,6 @@
 import { io, type Socket } from "socket.io-client";
 import { REALTIME_URL } from "./config";
+import { esperarConexion } from "./esperarConexion";
 import { auth } from "./firebase";
 import type { Mensaje, Persona } from "./tipos";
 
@@ -13,8 +14,8 @@ import type { Mensaje, Persona } from "./tipos";
 // Lo que el servidor ENVÍA a quienes están en la sala:
 //   «presencia»        { roomId, personas }   → quién está conectado ahora.
 //   «mensaje»          { id, uid, username, texto, creadoEn }
-//   «sala-eliminada»   { roomId }             → el anfitrión eliminó la sala (pendiente en backend-realtime).
-//   «sala-actualizada» { roomId, nombre }     → el anfitrión cambió el nombre (pendiente en backend-realtime).
+//   «sala-eliminada»   { roomId }             → la sala fue eliminada o ya no existe al reingresar.
+//   «sala-actualizada» { roomId, nombre }     → cambió el nombre guardado en Firestore.
 
 export type EstadoConexion = "conectando" | "conectado" | "reconectando" | "sin-conexion";
 
@@ -36,6 +37,8 @@ export interface ClienteSala {
 const USAR_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
 
 const ESPERA_ACUSE_MS = 10_000;
+// Al abrir la sala hay que esperar la conexión: en el plan gratuito de Render el servidor puede tardar casi un minuto en despertar.
+const ESPERA_CONEXION_MS = 60_000;
 export const ERROR_GENERAL = "No pudimos completar la acción. Inténtalo de nuevo.";
 const ERROR_SIN_CONEXION = "No hay conexión con la sala. Revisa tu internet e inténtalo de nuevo.";
 
@@ -103,7 +106,10 @@ function crearClienteReal(): ClienteSala {
   socket.on("disconnect", (motivo) => {
     cambiarEstado(motivo === "io client disconnect" ? "sin-conexion" : "reconectando");
   });
-  socket.on("connect_error", () => cambiarEstado(habiaConectado ? "reconectando" : "sin-conexion"));
+  socket.on("connect_error", (error) => {
+    console.warn("[realtime] connect_error:", error.message);
+    cambiarEstado(habiaConectado ? "reconectando" : "sin-conexion");
+  });
   socket.io.on("reconnect_attempt", () => cambiarEstado("reconectando"));
 
   socket.on("mensaje", (mensaje: Mensaje) => mensajes.avisar(mensaje));
@@ -115,6 +121,7 @@ function crearClienteReal(): ClienteSala {
 
   return {
     async unirse(roomId) {
+      await esperarConexion(socket, ESPERA_CONEXION_MS, ERROR_SIN_CONEXION);
       await emitir(socket, "unirse", { roomId });
       unidas.add(roomId);
     },
