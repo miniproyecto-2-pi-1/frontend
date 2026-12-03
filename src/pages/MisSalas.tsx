@@ -431,9 +431,12 @@ export function MisSalas() {
         <p
           role="status"
           aria-live="polite"
-          className="mb-4 rounded-xl bg-exito-fondo p-3 text-exito"
+          className="mb-4 flex min-w-0 items-start gap-2 rounded-2xl border border-exito/20 bg-exito-fondo px-4 py-3 text-sm font-medium text-exito shadow-sm"
         >
-          ✓ {aviso}
+          <span aria-hidden="true" className="shrink-0">
+            ✓
+          </span>
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{aviso}</span>
         </p>
       )}
 

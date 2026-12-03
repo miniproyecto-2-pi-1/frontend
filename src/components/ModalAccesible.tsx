@@ -97,7 +97,7 @@ export function ModalAccesible({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex overflow-y-auto bg-black/60 p-3 backdrop-blur-[2px] sm:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !ocupadoRef.current) {
           cerrarRef.current();
@@ -113,7 +113,7 @@ export function ModalAccesible({
         aria-describedby={
           descripcion ? "modal-descripcion" : undefined
         }
-        className="w-full max-w-md rounded-xl border border-borde bg-fondo p-5 shadow-2xl sm:p-6"
+        className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-borde bg-fondo p-5 shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-6"
       >
         <h2
           id="modal-titulo"
