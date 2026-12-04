@@ -73,11 +73,14 @@ export function MisSalas() {
     useState(false);
 
   // Avisos de la pantalla: ID copiado, sala actualizada y, si vienes de eliminar una sala dentro de ella, «Sala eliminada».
-  const [aviso, setAviso] =
-    useState(
-      () =>
-        (ubicacion.state as { aviso?: string } | null)?.aviso ?? ""
-    );
+  const [aviso, setAviso] = useState("");
+  // El aviso que llega con la navegación se escribe un momento después de cargar: así el lector de pantalla lo anuncia.
+  const [avisoDeLlegada] = useState(() => (ubicacion.state as { aviso?: string } | null)?.aviso ?? "");
+  useEffect(() => {
+    if (!avisoDeLlegada) return;
+    const temporizador = setTimeout(() => setAviso(avisoDeLlegada), 600);
+    return () => clearTimeout(temporizador);
+  }, [avisoDeLlegada]);
 
   const [codigo, setCodigo] =
     useState("");
@@ -427,18 +430,18 @@ export function MisSalas() {
         </form>
       </div>
 
-      {aviso && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="mb-4 flex min-w-0 items-start gap-2 rounded-2xl border border-exito/20 bg-exito-fondo px-4 py-3 text-sm font-medium text-exito shadow-sm"
-        >
-          <span aria-hidden="true" className="shrink-0">
-            ✓
-          </span>
-          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{aviso}</span>
-        </p>
-      )}
+      <div role="status" aria-live="polite">
+        {aviso && (
+          <p
+            className="mb-4 flex min-w-0 items-start gap-2 rounded-2xl border border-exito/20 bg-exito-fondo px-4 py-3 text-sm font-medium text-exito shadow-sm"
+          >
+            <span aria-hidden="true" className="shrink-0">
+              ✓
+            </span>
+            <span className="min-w-0 break-words [overflow-wrap:anywhere]">{aviso}</span>
+          </p>
+        )}
+      </div>
 
       {cargando ? (
         <div

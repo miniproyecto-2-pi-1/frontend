@@ -126,6 +126,7 @@ export function MosaicoPersonas({
   medios,
   remotos = [],
   enVideollamada = false,
+  alReintentar,
 }: {
   personas: Persona[];
   miUid: string;
@@ -133,6 +134,7 @@ export function MosaicoPersonas({
   remotos?: ParRemoto[];
   // true cuando yo ya estoy en la videollamada: solo así sé quién está solo en el chat.
   enVideollamada?: boolean;
+  alReintentar?: () => void;
 }) {
   const ordenadas = [...personas].sort((a, b) => Number(b.uid === miUid) - Number(a.uid === miUid));
   const cantidad = ordenadas.length;
@@ -199,7 +201,19 @@ export function MosaicoPersonas({
         {propios?.encendiendo && <span className="absolute inset-x-2 top-2 text-center text-sm font-semibold">Encendiendo tu cámara…</span>}
 
         {/* Conexión con esa persona: conectando, reintentando o error. Lo anuncia la etiqueta de la casilla. */}
-        {problema && (
+        {remoto?.conexion === "error" && (
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-error-fondo p-2 text-center text-xs font-semibold text-error sm:text-sm">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />
+            </svg>
+            <span>No pudimos mostrar el video de {persona.username}</span>
+            <span className="hidden font-normal text-texto lg:block">Revisa tu internet e inténtalo de nuevo.</span>
+            <button type="button" onClick={alReintentar} className="min-h-8 rounded-xl bg-sala-tarjeta px-3 font-bold text-enlace">
+              Reintentar
+            </button>
+          </span>
+        )}
+        {problema && remoto?.conexion !== "error" && (
           <span
             aria-hidden="true"
             className={`absolute inset-x-2 top-2 mx-auto w-fit max-w-[calc(100%-1rem)] rounded-md px-2 py-1 text-center text-xs font-semibold sm:text-sm ${
