@@ -12,12 +12,14 @@ import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { VentanaPedirPermiso, VentanaPermisoDenegado } from "../components/sala/PermisosMedios";
 import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
 import { PanelChat } from "../components/sala/PanelChat";
+import { SonidoRemoto } from "../components/sala/SonidoRemoto";
 import { useHistorialSala } from "../hooks/useHistorialSala";
 import { useMediosPropios } from "../hooks/useMediosPropios";
 import { useMensajesSala } from "../hooks/useMensajesSala";
 import { useSalaPersonas } from "../hooks/useSalaPersonas";
 import { useSalaTiempoReal } from "../hooks/useSalaTiempoReal";
 import { useTitulo } from "../hooks/useTitulo";
+import { useVideollamada } from "../hooks/useVideollamada";
 import { useSesion } from "../sesion/SesionContext";
 import type { SalaPropia } from "./MisSalas";
 
@@ -80,6 +82,8 @@ export function Sala() {
   const { mensajes, fusionar } = useMensajesSala(tiempoReal.cliente);
   // Historial: los últimos mensajes guardados se piden al entrar a la sala (US-11).
   const historial = useHistorialSala(sala?.id ?? "", tiempoReal.unida, fusionar);
+  // Videollamada (US-12): se entra cuando ya estás en la sala y resolviste los permisos.
+  const videollamada = useVideollamada(sala?.id ?? "", tiempoReal.unida ? tiempoReal.cliente : null, medios);
   // Personas conectadas y avisos de quién entra o sale (US-10).
   const miUid = usuario?.uid ?? "";
   const { personas: conectadas, avisos } = useSalaPersonas(tiempoReal.cliente, miUid);
@@ -365,7 +369,16 @@ export function Sala() {
           )
         ) : (
           <>
-            <AvisosSala avisos={avisos} />
+            <AvisosSala avisos={[...avisos, ...videollamada.avisos]} />
+
+            {videollamada.estado === "rechazada" && (
+              <div role="status" className="mx-3 mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error sm:mx-4">
+                <span>{videollamada.error}</span>
+                <button type="button" onClick={videollamada.reintentar} className="min-h-9 font-bold underline">
+                  Intentar de nuevo
+                </button>
+              </div>
+            )}
 
             {sinMedios && (
               <div role="status" className="mx-3 mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error sm:mx-4">
@@ -392,7 +405,10 @@ export function Sala() {
                     personas={personas}
                     miUid={miUid}
                     medios={{ flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo" }}
+                    remotos={videollamada.remotos}
+                    enVideollamada={videollamada.estado === "dentro"}
                   />
+                  <SonidoRemoto remotos={videollamada.remotos} />
                 </div>
 
                 <div className="absolute inset-x-0 bottom-5 hidden justify-center lg:flex">{barraControles}</div>
