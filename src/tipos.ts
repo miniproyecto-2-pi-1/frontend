@@ -59,3 +59,16 @@ export interface Mensaje {
 }
 
 export const MAXIMO_MENSAJE = 1000;
+
+// ---- Videollamada (Sprint 4: TS-03 y US-12) ----
+
+// Participante de la videollamada, tal como lo envía backend-realtime. Cada pestaña es un par distinto:
+// se identifica por su socketId, no por el uid (una persona puede tener la sala abierta en dos pestañas).
+export interface ParVideo {
+  socketId: string;
+  uid: string;
+  username: string;
+  avatar: number;
+  camara: boolean;
+  microfono: boolean;
+}

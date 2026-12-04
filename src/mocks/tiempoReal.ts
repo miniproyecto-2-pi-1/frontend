@@ -12,6 +12,10 @@ import { usuarioMock } from "./usuario";
 //   salonMock.renombrar("Nuevo nombre") → el anfitrión cambió el nombre.
 //   salonMock.eliminarSala()            → el anfitrión eliminó la sala.
 //   salonMock.estado("reconectando")    → «conectado», «reconectando» o «sin-conexion».
+//   salonMock.videollamadaLlena(true)   → la próxima entrada a la videollamada responde que está llena.
+//
+// Videollamada: el simulador responde al contrato de backend-realtime, pero no hay otros navegadores con quienes
+// conectarse. Las personas simuladas están solo en el chat; entrar a la videollamada devuelve una lista vacía.
 
 const DEMORA_MS = 350;
 
@@ -29,6 +33,7 @@ interface GanchosMock {
   renombrar: (nombre: string) => void;
   eliminarSala: () => void;
   estado: (estado: EstadoConexion) => void;
+  videollamadaLlena: (llena: boolean) => void;
 }
 
 declare global {
@@ -52,6 +57,7 @@ export function crearClienteMock(): ClienteSala {
   let ultimoEstado: EstadoConexion = "conectando";
   let sala = "";
   let otras: Persona[] = []; // al entrar a la sala solo estás tú
+  let llena = false;
 
   const cambiarEstado = (estado: EstadoConexion) => {
     ultimoEstado = estado;
@@ -83,6 +89,9 @@ export function crearClienteMock(): ClienteSala {
     renombrar: (nombre) => actualizada.forEach((oyente) => oyente(nombre)),
     eliminarSala: () => eliminada.forEach((oyente) => oyente()),
     estado: cambiarEstado,
+    videollamadaLlena: (valor) => {
+      llena = valor;
+    },
   };
   window.salonMock = ganchos;
 
@@ -127,6 +136,23 @@ export function crearClienteMock(): ClienteSala {
       estados.add(oyente);
       return () => void estados.delete(oyente);
     },
+    alReunida: () => () => undefined, // el simulador no se cae
+    async entrarVideollamada(roomId) {
+      await esperar(150);
+      if (!sala || roomId.trim().toUpperCase() !== sala) throw new Error("Primero debes entrar a la sala.");
+      if (llena) throw new Error("La videollamada está llena (máximo 6 personas). Puedes seguir usando el chat.");
+      return { iceServers: [], pares: [] };
+    },
+    // Nadie más está en la videollamada simulada: las señales y el estado no tienen a quién llegar.
+    async enviarSenal() {
+      throw new Error("Esa persona ya no está en la videollamada.");
+    },
+    async enviarEstadoMedios() {},
+    async salirVideollamada() {},
+    alParEntro: () => () => undefined,
+    alSenal: () => () => undefined,
+    alParSalio: () => () => undefined,
+    alEstadoMedios: () => () => undefined,
     cerrar() {
       sala = "";
       // Solo se quitan los ganchos propios: otra conexión (por ejemplo, la de React en desarrollo) puede haber puesto los suyos.
