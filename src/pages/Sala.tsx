@@ -9,8 +9,11 @@ import { AvisosSala } from "../components/sala/AvisosSala";
 import { ListaPersonas } from "../components/sala/ListaPersonas";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
+import { VentanaPedirPermiso, VentanaPermisoDenegado } from "../components/sala/PermisosMedios";
+import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
 import { PanelChat } from "../components/sala/PanelChat";
 import { useHistorialSala } from "../hooks/useHistorialSala";
+import { useMediosPropios } from "../hooks/useMediosPropios";
 import { useMensajesSala } from "../hooks/useMensajesSala";
 import { useSalaPersonas } from "../hooks/useSalaPersonas";
 import { useSalaTiempoReal } from "../hooks/useSalaTiempoReal";
@@ -63,6 +66,14 @@ export function Sala() {
 
   useTitulo(sala?.nombre ?? "Sala");
 
+  // Tu cámara y tu micrófono (US-12). Se apagan solos al salir de la sala.
+  const medios = useMediosPropios(id);
+  const [verPasos, setVerPasos] = useState(false);
+
+  useEffect(() => {
+    setVerPasos(medios.estado === "denegado");
+  }, [medios.estado]);
+
   // Con la sala cargada se abre el tiempo real y se entra a ella con su ID oficial (US-08).
   const tiempoReal = useSalaTiempoReal(sala?.id ?? "", sala !== null);
   // Mensajes del chat (US-10).
@@ -83,6 +94,7 @@ export function Sala() {
     const cliente = tiempoReal.cliente;
     if (!cliente) return;
     const quitarEliminada = cliente.alSalaEliminada(() => {
+      medios.detener();
       setEditando(false);
       setEliminando(false);
       setEliminadaPorAnfitrion(true);
@@ -168,48 +180,91 @@ export function Sala() {
     </svg>
   );
 
-  const claseBoton = "relative inline-flex size-12 shrink-0 items-center justify-center rounded-2xl transition-colors";
+  const sinMedios = medios.estado === "denegado" || medios.estado === "omitido" || medios.estado === "fallo";
 
-  // Barra de controles flotante: micrófono, cámara y compartir (llegan en el Sprint 4), chat, participantes y salir.
+  // Sin permiso o sin dispositivo, el botón lleva a pedirlo otra vez (o a los pasos para habilitarlo).
+  function activarMedios() {
+    if (medios.estado === "denegado") setVerPasos(true);
+    else if (medios.estado !== "pidiendo") void medios.pedir();
+  }
+
+  async function pulsarMicrofono() {
+    if (!medios.flujo) return activarMedios();
+    const quedo = await medios.alternarMicrofono();
+    avisar(quedo === null ? "No pudimos encender el micrófono." : quedo ? "Micrófono encendido" : "Micrófono apagado", 2000);
+  }
+
+  async function pulsarCamara() {
+    if (!medios.flujo) return activarMedios();
+    const quedo = await medios.alternarCamara();
+    avisar(quedo === null ? "No pudimos encender la cámara." : quedo ? "Cámara encendida" : "Cámara apagada", 2000);
+  }
+
+  const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
+
+  // Barra de controles flotante: micrófono, cámara, compartir (Sprint 5) y salir.
   const barraControles = (
     <div
       role="toolbar"
       aria-label="Controles de la sala"
-      className="flex items-center gap-2.5 rounded-[22px] bg-sala-tarjeta px-3.5 py-2.5 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10"
+      className="flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-[22px] bg-sala-tarjeta px-2 py-2 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10 sm:gap-2.5 sm:px-3.5 sm:py-2.5"
     >
-      {(
-        [
-          ["Micrófono", <path key="m" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3" />],
-          ["Cámara", <path key="c" d="M3 7h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3ZM15 11l6-3v8l-6-3" />],
-          ["Compartir pantalla", <path key="p" d="M3 5h18v11H3ZM8 20h8M12 16v4" />],
-        ] as const
-      ).map(([nombre, rutas]) => (
-        <button key={nombre} type="button" disabled aria-label={`${nombre} (próximamente)`} title={`${nombre}: llega en el siguiente sprint`} className={`${claseBoton} bg-sala-campo text-texto opacity-60`}>
-          {icono(rutas)}
-        </button>
-      ))}
+      <button
+        type="button"
+        onClick={() => void pulsarMicrofono()}
+        disabled={medios.estado === "pidiendo"}
+        aria-label={medios.microfono ? "Apagar micrófono" : "Encender micrófono"}
+        title={medios.microfono ? "Apagar micrófono" : "Encender micrófono"}
+        className={`${claseBoton} ${medios.microfono ? "bg-sala-campo text-texto hover:bg-principal-suave" : "bg-error-fondo text-error"}`}
+      >
+        {icono(
+          medios.microfono ? (
+            <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3" />
+          ) : (
+            <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.2 5.6M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18" />
+          ),
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => void pulsarCamara()}
+        disabled={medios.estado === "pidiendo"}
+        aria-label={medios.camara ? "Apagar cámara" : "Encender cámara"}
+        title={medios.camara ? "Apagar cámara" : "Encender cámara"}
+        className={`${claseBoton} ${medios.camara ? "bg-sala-campo text-texto hover:bg-principal-suave" : "bg-error-fondo text-error"}`}
+      >
+        {icono(
+          medios.camara ? (
+            <path d="M3 7h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3ZM15 11l6-3v8l-6-3" />
+          ) : (
+            <path d="M10.6 7H13a2 2 0 0 1 2 2v2.4M15 11l6-3v8l-2.2-1.1M3 7h2M3 7v8a2 2 0 0 0 2 2h8a2 2 0 0 0 1.4-.6M3 3l18 18" />
+          ),
+        )}
+      </button>
+      <button type="button" disabled aria-label="Compartir pantalla (próximamente)" title="Compartir pantalla: llega en el siguiente sprint" className={`${claseBoton} cursor-not-allowed bg-sala-campo text-suave opacity-60`}>
+        {icono(<path d="M3 5h18v11H3ZM8 20h8M12 16v4" />)}
+      </button>
 
       <span aria-hidden="true" className="h-7 w-px bg-borde" />
 
-      <Link to="/salas" aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-16 bg-[#dc2626] text-white no-underline hover:bg-[#b91c1c]`}>
+      <Link to="/salas" aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16`}>
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
     </div>
   );
 
   return (
-    // La sala ocupa toda la pantalla: fondo lila suave con dos tarjetas flotantes, el video a la izquierda y el panel de
-    // chat y participantes a la derecha, y la barra de controles flotando abajo. En pantallas angostas el panel ocupa todo.
-    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none">
-      <header className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
+    // La sala ocupa toda la pantalla: mosaico, panel de chat y participantes, y controles siempre accesibles.
+    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col overflow-hidden bg-sala-fondo focus:outline-none">
+      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
         <Link to="/salas" aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
         </Link>
 
         {sala ? (
           <>
-            <div className="flex items-center gap-1">
-              <h1 className="text-2xl font-bold tracking-tight text-enlace">{sala.nombre}</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="max-w-[45vw] truncate text-2xl font-bold tracking-tight text-enlace sm:max-w-none">{sala.nombre}</h1>
 
               {sala.esAdministrador !== false && (
                 <MenuAcciones
@@ -239,8 +294,8 @@ export function Sala() {
 
             <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.unida} />
 
-            <span className="inline-flex items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
-              <span className="font-mono tracking-wide">{sala.id}</span>
+            <span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
+              <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
               <button
                 type="button"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
@@ -312,19 +367,35 @@ export function Sala() {
           <>
             <AvisosSala avisos={avisos} />
 
-            <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-3 sm:px-4 sm:pb-4 lg:flex-row">
-              {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. Por ahora solo se ve la tarjeta:
-                  el video, el micrófono, la cámara y compartir pantalla llegan en el Sprint 4. */}
-              <div className="relative hidden min-h-0 min-w-0 flex-1 lg:flex">
+            {sinMedios && (
+              <div role="status" className="mx-3 mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error sm:mx-4">
+                <span>
+                  {medios.estado === "denegado"
+                    ? "Tu cámara y tu micrófono están bloqueados. Puedes usar el chat."
+                    : medios.estado === "fallo"
+                      ? medios.error
+                      : "Entraste sin cámara ni micrófono. Puedes usar el chat."}
+                </span>
+                <button type="button" onClick={activarMedios} className="min-h-9 font-bold underline">
+                  {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
+                </button>
+              </div>
+            )}
+
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 sm:px-4 sm:pb-3 lg:flex-row lg:pb-4">
+              {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
+              <div className="relative flex h-[34dvh] min-h-[9rem] max-h-[42dvh] min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1">
                 <div
-                  aria-hidden="true"
-                  className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl bg-sala-tarjeta p-6 text-center text-sm text-suave shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5"
+                  className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20"
                 >
-                  <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_40%,var(--principal-suave),transparent)] opacity-60" />
-                  <span className="relative">Aquí irá la cuadrícula de participantes</span>
+                  <MosaicoPersonas
+                    personas={personas}
+                    miUid={miUid}
+                    medios={{ flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo" }}
+                  />
                 </div>
 
-                <div className="absolute inset-x-0 bottom-5 flex justify-center">{barraControles}</div>
+                <div className="absolute inset-x-0 bottom-5 hidden justify-center lg:flex">{barraControles}</div>
               </div>
 
               {/* Panel flotante a la derecha: dos pestañas, Chat y Participantes. */}
@@ -411,11 +482,27 @@ export function Sala() {
               </section>
 
               {/* En pantallas angostas la barra de controles va debajo del panel. */}
-              <div className="flex justify-center pt-3 lg:hidden">{barraControles}</div>
+              <div className="flex shrink-0 justify-center px-1 pb-1 pt-2 lg:hidden">{barraControles}</div>
             </div>
           </>
         )
       ) : null}
+
+      {/* Permisos de cámara y micrófono: solo cuando ya estás dentro de la sala. */}
+      {sala && tiempoReal.unida && !tiempoReal.errorUnirse && !eliminadaPorAnfitrion && (
+        <>
+          {medios.estado === "preguntando" && (
+            <VentanaPedirPermiso key="pedir" alPermitir={() => void medios.pedir()} alOmitir={medios.omitir} />
+          )}
+          {medios.estado === "denegado" && verPasos && (
+            <VentanaPermisoDenegado
+              key="denegado"
+              alReintentar={() => void medios.pedir()}
+              alSeguir={() => setVerPasos(false)}
+            />
+          )}
+        </>
+      )}
 
       {sala && (
         <>
