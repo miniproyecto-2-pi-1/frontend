@@ -152,7 +152,7 @@ test.describe.serial("Videollamada entre tres navegadores (US-12)", () => {
 
     for (const p of [a, b]) {
       // El aviso se anuncia sin mover el foco y dura 5 segundos: se revisa primero.
-      await expect(p.pagina.getByRole("status").filter({ hasText: `${c.username} salió de la videollamada` })).toBeVisible();
+      await expect(p.pagina.getByRole("status").filter({ hasText: `${c.username} salió de la sala` })).toBeVisible();
     }
     for (const p of [a, b]) {
       await expect(casilla(p, c)).toHaveCount(0);
@@ -170,7 +170,7 @@ test.describe.serial("Videollamada entre tres navegadores (US-12)", () => {
     // Se explica cómo habilitarlo y se puede seguir con el chat.
     await expect(c.pagina.getByRole("dialog", { name: "No pudimos usar tu cámara ni tu micrófono" })).toBeVisible();
     await c.pagina.getByRole("button", { name: "Seguir solo con el chat" }).click();
-    await expect(c.pagina.getByText("Tu cámara y tu micrófono están bloqueados. Puedes usar el chat.")).toBeVisible();
+    await expect(c.pagina.getByText("Tu cámara y tu micrófono están bloqueados. Los demás no te ven ni te escuchan, pero puedes usar el chat.")).toBeVisible();
 
     // Aun así ve los videos de A y B, y recibe su audio.
     await esperarVideosRemotos(c, 2);

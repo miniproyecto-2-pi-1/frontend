@@ -379,6 +379,7 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
 export function useVideollamada(roomId: string, cliente: ClienteSala | null, medios: MediosLlamada) {
   const [estado, setEstado] = useState<EstadoVideollamada>("esperando");
   const [error, setError] = useState("");
+  const [intento, setIntento] = useState(0);
   const [remotos, setRemotos] = useState<ParRemoto[]>([]);
   const [avisos, setAvisos] = useState<AvisoPresencia[]>([]);
   const mediosRef = useRef(medios);
@@ -448,7 +449,7 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
       setAvisos([]);
       if (sesion.current === actual) sesion.current = null;
     };
-  }, [roomId, cliente]);
+  }, [roomId, cliente, intento]);
 
   // Se entra cuando la persona ya resolvió los permisos (con cámara, solo micrófono o sin nada).
   const listos = permisosResueltos(medios.estado);
@@ -476,10 +477,13 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
     sesion.current?.alCambiarMedios();
   }, [medios.flujo, medios.camara, medios.microfono, estado]);
 
+  // Rehace toda la videollamada: sirve cuando una conexión quedó en error después de sus reintentos.
+  const reconectar = useCallback(() => setIntento((n) => n + 1), []);
+
   const reintentar = useCallback(() => {
     setError("");
     setEstado((anterior) => (anterior === "rechazada" ? "esperando" : anterior));
   }, []);
 
-  return { estado, error, remotos, avisos, reintentar };
+  return { estado, error, remotos, avisos, reintentar, reconectar };
 }

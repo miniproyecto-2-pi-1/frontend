@@ -4,7 +4,7 @@ import type { ParRemoto } from "../../hooks/useVideollamada";
 // Reproduce el audio de cada persona de la videollamada (el mío nunca: así no hay eco).
 // Va aparte de las casillas para que se oiga a todos, incluso a una segunda pestaña de la misma persona.
 // Si el navegador no deja reproducir con sonido hasta que la persona toque algo, aparece «Activar sonido».
-export function SonidoRemoto({ remotos }: { remotos: ParRemoto[] }) {
+export function SonidoRemoto({ remotos, silenciado = false }: { remotos: ParRemoto[]; silenciado?: boolean }) {
   const audios = useRef(new Map<string, HTMLAudioElement>());
   const [bloqueado, setBloqueado] = useState(false);
 
@@ -35,6 +35,7 @@ export function SonidoRemoto({ remotos }: { remotos: ParRemoto[] }) {
         <audio
           key={remoto.socketId}
           autoPlay
+          muted={silenciado}
           ref={(elemento) => {
             if (elemento) audios.current.set(remoto.socketId, elemento);
             else audios.current.delete(remoto.socketId);

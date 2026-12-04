@@ -33,7 +33,7 @@ export function useSalaPersonas(cliente: ClienteSala | null, miUid: string) {
       const nuevos: AvisoPresencia[] = [
         ...lista
           .filter((p) => p.uid !== miUid && !antes.some((a) => a.uid === p.uid))
-          .map((p) => ({ id: ++contador.current, texto: `${p.username} entró a la sala`, tipo: "entra" as const })),
+          .map((p) => ({ id: ++contador.current, texto: `${p.username} se unió a la sala`, tipo: "entra" as const })),
         ...antes
           .filter((a) => a.uid !== miUid && !lista.some((p) => p.uid === a.uid))
           .map((a) => ({ id: ++contador.current, texto: `${a.username} salió de la sala`, tipo: "sale" as const })),
