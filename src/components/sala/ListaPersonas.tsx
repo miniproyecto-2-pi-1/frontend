@@ -54,9 +54,9 @@ export function ListaPersonas({
 
       <h2 className="mb-1 mt-4 shrink-0 px-2 text-xs font-bold uppercase tracking-wider text-suave">En línea · {visibles.length}</h2>
 
-      <ul aria-label="Personas en línea" className="barra-fina min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+      <ul aria-label="Personas en línea" className="barra-fina min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
         {visibles.map((p) => (
-          <li key={p.uid} className={`flex items-center gap-3 rounded-xl px-2 py-2 ${p.uid === miUid ? "bg-sala-campo" : ""}`}>
+          <li key={p.uid} className={`flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 ${p.uid === miUid ? "bg-sala-campo" : ""}`}>
             <span className="relative shrink-0">
               <Avatar nombre={p.username} color={p.avatar} tam={40} />
               <span aria-hidden="true" className="absolute -bottom-px -right-px size-3 rounded-full border-[2.5px] border-sala-tarjeta bg-exito" />

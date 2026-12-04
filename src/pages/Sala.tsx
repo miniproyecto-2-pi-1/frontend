@@ -9,6 +9,7 @@ import { AvisosSala } from "../components/sala/AvisosSala";
 import { ListaPersonas } from "../components/sala/ListaPersonas";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
+import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
 import { PanelChat } from "../components/sala/PanelChat";
 import { useHistorialSala } from "../hooks/useHistorialSala";
 import { useMensajesSala } from "../hooks/useMensajesSala";
@@ -168,14 +169,14 @@ export function Sala() {
     </svg>
   );
 
-  const claseBoton = "relative inline-flex size-12 shrink-0 items-center justify-center rounded-2xl transition-colors";
+  const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
 
   // Barra de controles flotante: micrófono, cámara y compartir (llegan en el Sprint 4), chat, participantes y salir.
   const barraControles = (
     <div
       role="toolbar"
       aria-label="Controles de la sala"
-      className="flex items-center gap-2.5 rounded-[22px] bg-sala-tarjeta px-3.5 py-2.5 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10"
+      className="flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-[22px] bg-sala-tarjeta px-2 py-2 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10 sm:gap-2.5 sm:px-3.5 sm:py-2.5"
     >
       {(
         [
@@ -184,32 +185,31 @@ export function Sala() {
           ["Compartir pantalla", <path key="p" d="M3 5h18v11H3ZM8 20h8M12 16v4" />],
         ] as const
       ).map(([nombre, rutas]) => (
-        <button key={nombre} type="button" disabled aria-label={`${nombre} (próximamente)`} title={`${nombre}: llega en el siguiente sprint`} className={`${claseBoton} bg-sala-campo text-texto opacity-60`}>
+        <button key={nombre} type="button" disabled aria-label={`${nombre} (próximamente)`} title={`${nombre}: llega en el siguiente sprint`} className={`${claseBoton} cursor-not-allowed bg-sala-campo text-suave opacity-60`}>
           {icono(rutas)}
         </button>
       ))}
 
       <span aria-hidden="true" className="h-7 w-px bg-borde" />
 
-      <Link to="/salas" aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-16 bg-[#dc2626] text-white no-underline hover:bg-[#b91c1c]`}>
+      <Link to="/salas" aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16`}>
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
     </div>
   );
 
   return (
-    // La sala ocupa toda la pantalla: fondo lila suave con dos tarjetas flotantes, el video a la izquierda y el panel de
-    // chat y participantes a la derecha, y la barra de controles flotando abajo. En pantallas angostas el panel ocupa todo.
-    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none">
-      <header className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
+    // La sala ocupa toda la pantalla: mosaico, panel de chat y participantes, y controles siempre accesibles.
+    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col overflow-hidden bg-sala-fondo focus:outline-none">
+      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
         <Link to="/salas" aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
         </Link>
 
         {sala ? (
           <>
-            <div className="flex items-center gap-1">
-              <h1 className="text-2xl font-bold tracking-tight text-enlace">{sala.nombre}</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="max-w-[45vw] truncate text-2xl font-bold tracking-tight text-enlace sm:max-w-none">{sala.nombre}</h1>
 
               {sala.esAdministrador !== false && (
                 <MenuAcciones
@@ -239,8 +239,8 @@ export function Sala() {
 
             <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.unida} />
 
-            <span className="inline-flex items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
-              <span className="font-mono tracking-wide">{sala.id}</span>
+            <span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
+              <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
               <button
                 type="button"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
@@ -312,19 +312,17 @@ export function Sala() {
           <>
             <AvisosSala avisos={avisos} />
 
-            <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-3 sm:px-4 sm:pb-4 lg:flex-row">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 sm:px-4 sm:pb-3 lg:flex-row lg:pb-4">
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. Por ahora solo se ve la tarjeta:
                   el video, el micrófono, la cámara y compartir pantalla llegan en el Sprint 4. */}
-              <div className="relative hidden min-h-0 min-w-0 flex-1 lg:flex">
+              <div className="relative flex h-[34dvh] min-h-[9rem] max-h-[42dvh] min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1">
                 <div
-                  aria-hidden="true"
-                  className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl bg-sala-tarjeta p-6 text-center text-sm text-suave shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5"
+                  className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20"
                 >
-                  <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_40%,var(--principal-suave),transparent)] opacity-60" />
-                  <span className="relative">Aquí irá la cuadrícula de participantes</span>
+                  <MosaicoPersonas personas={personas} miUid={miUid} />
                 </div>
 
-                <div className="absolute inset-x-0 bottom-5 flex justify-center">{barraControles}</div>
+                <div className="absolute inset-x-0 bottom-5 hidden justify-center lg:flex">{barraControles}</div>
               </div>
 
               {/* Panel flotante a la derecha: dos pestañas, Chat y Participantes. */}
@@ -411,7 +409,7 @@ export function Sala() {
               </section>
 
               {/* En pantallas angostas la barra de controles va debajo del panel. */}
-              <div className="flex justify-center pt-3 lg:hidden">{barraControles}</div>
+              <div className="flex shrink-0 justify-center px-1 pb-1 pt-2 lg:hidden">{barraControles}</div>
             </div>
           </>
         )

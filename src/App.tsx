@@ -3,6 +3,7 @@ import { LayoutApp } from "./components/LayoutApp";
 import { LayoutPublico } from "./components/LayoutPublico";
 import { Ayuda } from "./pages/Ayuda";
 import { BaseTecnica } from "./pages/BaseTecnica";
+import { DemoEstadosMedia } from "./pages/DemoEstadosMedia";
 import { ElegirUsername } from "./pages/ElegirUsername";
 import { Ingreso } from "./pages/Ingreso";
 import { Inicio } from "./pages/Inicio";
@@ -18,6 +19,7 @@ import { RutaPrivada, RutaSinUsername } from "./sesion/Rutas";
 export function App() {
   return (
     <Routes>
+      {import.meta.env.DEV && <Route path="/__demo/estados-media" element={<DemoEstadosMedia />} />}
       <Route element={<LayoutPublico />}>
         <Route index element={<Inicio />} />
         <Route path="ingreso" element={<Ingreso />} />
