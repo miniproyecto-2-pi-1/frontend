@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../Avatar";
 import { IndicadorVoz } from "./IndicadorVoz";
 import type { ParRemoto } from "../../hooks/useVideollamada";
@@ -61,6 +61,58 @@ export function pestanaVisible(remotos: ParRemoto[], uid: string): ParRemoto | u
   return suyas.find((r) => r.camara && r.flujo?.getVideoTracks().length) ?? suyas[0];
 }
 
+// Personas por página: 9 en computador (3 × 3) y 6 en pantallas angostas (2 × 3).
+const ANCHA = "(min-width: 1024px)";
+const POR_PAGINA = { ancha: 9, angosta: 6 };
+
+function usePantallaAncha() {
+  const [ancha, setAncha] = useState(() => window.matchMedia(ANCHA).matches);
+  useEffect(() => {
+    const consulta = window.matchMedia(ANCHA);
+    const alCambiar = () => setAncha(consulta.matches);
+    consulta.addEventListener("change", alCambiar);
+    return () => consulta.removeEventListener("change", alCambiar);
+  }, []);
+  return ancha;
+}
+
+// Flechas de página. Van flotando en el espacio libre bajo la cuadrícula, para que ella no se mueva:
+// horizontales en computador y verticales en celular, abajo a la derecha.
+function Flechas({ pagina, total, alCambiar }: { pagina: number; total: number; alCambiar: (pagina: number) => void }) {
+  const boton = (texto: string, destino: number, ruta: string) => {
+    const disponible = destino >= 0 && destino < total;
+    return (
+      // aria-disabled en vez de disabled: así el foco del teclado no se pierde al llegar al final.
+      <button
+        type="button"
+        aria-label={texto}
+        aria-disabled={!disponible}
+        onClick={() => disponible && alCambiar(destino)}
+        className={`grid size-8 place-items-center rounded-[10px] bg-principal-suave text-enlace lg:size-9 ${disponible ? "hover:bg-principal hover:text-white" : "cursor-default opacity-40"}`}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 rotate-90 lg:rotate-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d={ruta} />
+        </svg>
+      </button>
+    );
+  };
+
+  return (
+    <nav aria-label="Páginas de participantes" className="absolute bottom-1.5 right-2 z-10 flex flex-col items-center gap-0.5 lg:bottom-6 lg:right-1.5 lg:flex-row lg:gap-1 xl:right-4 xl:gap-2">
+      {boton("Página anterior", pagina - 1, "M19 12H5M12 19l-7-7 7-7")}
+      <span role="status" className="text-xs font-bold leading-4 text-suave">
+        <span aria-hidden="true">
+          {pagina + 1}/{total}
+        </span>
+        <span className="sr-only">
+          Página {pagina + 1} de {total}
+        </span>
+      </span>
+      {boton("Página siguiente", pagina + 1, "M5 12h14M12 5l7 7-7 7")}
+    </nav>
+  );
+}
+
 // Texto del estado, como en el prototipo: «Ana · cámara apagada · sin micrófono».
 function detalleMedios(camara: boolean, microfono: boolean): string[] {
   return [!camara && "cámara apagada", !microfono && "sin micrófono"].filter((t): t is string => Boolean(t));
@@ -84,9 +136,18 @@ export function MosaicoPersonas({
 }) {
   const ordenadas = [...personas].sort((a, b) => Number(b.uid === miUid) - Number(a.uid === miUid));
   const cantidad = ordenadas.length;
-  const visibles = cantidad > 4 ? ordenadas.slice(0, 4) : ordenadas;
-  const adicionales = cantidad > 4 ? ordenadas.slice(4) : [];
-  const columnas = cantidad === 1 ? "grid-cols-1" : cantidad >= 5 ? "grid-cols-2 xl:grid-cols-3" : "grid-cols-2";
+  const ancha = usePantallaAncha();
+  const porPagina = ancha ? POR_PAGINA.ancha : POR_PAGINA.angosta;
+  const total = Math.max(1, Math.ceil(cantidad / porPagina));
+  const [paginaElegida, setPagina] = useState(0);
+  // Si salen personas y la página deja de existir, se muestra la última.
+  const pagina = Math.min(paginaElegida, total - 1);
+  const visibles = ordenadas.slice(pagina * porPagina, (pagina + 1) * porPagina);
+
+  // Con varias páginas la forma de la cuadrícula es siempre la de una página llena: nada cambia de sitio.
+  const enCuadricula = total > 1 ? porPagina : cantidad;
+  const columnas = enCuadricula === 1 ? "grid-cols-1" : enCuadricula >= 5 && ancha ? "grid-cols-3" : "grid-cols-2";
+  const filas = enCuadricula <= 2 ? "grid-rows-1" : enCuadricula <= 4 || (ancha && enCuadricula <= 6) ? "grid-rows-2" : "grid-rows-3";
 
   const tarjetaPersona = (persona: Persona) => {
     const esYo = persona.uid === miUid;
@@ -123,16 +184,16 @@ export function MosaicoPersonas({
       <li
         key={persona.uid}
         aria-label={etiquetaAccesible}
-        className={`relative grid w-full place-items-center justify-self-center overflow-hidden rounded-xl border bg-principal-suave ${
+        className={`relative grid h-full min-h-0 w-full place-items-center justify-self-center overflow-hidden rounded-xl border bg-principal-suave ${
           remoto?.conexion === "error" ? "border-error" : "border-borde"
-        } ${cantidad >= 5 ? "aspect-[16/10] min-h-28" : "h-full min-h-0"}`}
+        }`}
       >
         {conVideoPropio ? (
           <VideoPropio flujo={propios!.flujo!} />
         ) : flujoRemoto ? (
           <VideoRemoto flujo={flujoRemoto} />
         ) : (
-          <Avatar nombre={persona.username} color={persona.avatar} className="size-14 text-xl sm:size-16 sm:text-2xl" />
+          <Avatar nombre={persona.username} color={persona.avatar} className={enCuadricula >= 5 ? "size-10 text-sm lg:size-14 lg:text-xl" : "size-14 text-xl sm:size-16 sm:text-2xl"} />
         )}
 
         {propios?.encendiendo && <span className="absolute inset-x-2 top-2 text-center text-sm font-semibold">Encendiendo tu cámara…</span>}
@@ -176,42 +237,17 @@ export function MosaicoPersonas({
   };
 
   return (
-    <ul
-      aria-label="Personas en la sala"
-      className={`barra-fina grid min-h-0 w-full gap-3 overflow-x-hidden p-1 sm:gap-4 sm:p-2 ${
-        cantidad >= 5 ? "content-start overflow-y-auto" : `h-full overflow-hidden ${cantidad > 2 ? "grid-rows-2" : "grid-rows-1"}`
-      } ${columnas}`}
-    >
-      {cantidad === 0 ? (
-        <li className="grid min-h-40 place-items-center rounded-xl border border-borde bg-principal-suave p-4 text-center text-sm text-suave">
-          Aún no hay nadie más en la sala.
-        </li>
-      ) : (
-        <>
-          {visibles.map(tarjetaPersona)}
-          {adicionales.length > 0 && (
-            <li className="col-span-full min-w-0">
-              <details className="group">
-                <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 rounded-xl border border-dashed border-borde bg-sala-campo px-3 py-2 text-left transition-colors hover:bg-principal-suave focus-visible:outline focus-visible:outline-2 focus-visible:outline-enlace sm:px-4">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-principal text-sm font-bold text-white">
-                    +{adicionales.length}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-bold">Ver todos los participantes</span>
-                    <span className="block text-xs text-suave">{cantidad} personas conectadas</span>
-                  </span>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </summary>
-                <ul aria-label="Participantes adicionales" className={`barra-fina mt-3 grid max-h-[55dvh] grid-cols-2 content-start gap-3 overflow-y-auto overflow-x-hidden p-1 sm:gap-4 sm:p-2 ${cantidad >= 5 ? "xl:grid-cols-3" : ""}`}>
-                  {adicionales.map(tarjetaPersona)}
-                </ul>
-              </details>
-            </li>
-          )}
-        </>
-      )}
-    </ul>
+    <>
+      <ul aria-label="Personas en la sala" className={`grid h-full min-h-0 w-full gap-2 overflow-hidden p-1 sm:gap-3 sm:p-2 ${filas} ${columnas}`}>
+        {cantidad === 0 ? (
+          <li className="grid min-h-40 place-items-center rounded-xl border border-borde bg-principal-suave p-4 text-center text-sm text-suave">
+            Aún no hay nadie más en la sala.
+          </li>
+        ) : (
+          visibles.map(tarjetaPersona)
+        )}
+      </ul>
+      {total > 1 && <Flechas pagina={pagina} total={total} alCambiar={setPagina} />}
+    </>
   );
 }

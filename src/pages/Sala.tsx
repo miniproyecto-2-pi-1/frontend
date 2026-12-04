@@ -207,6 +207,9 @@ export function Sala() {
   const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
 
   // Barra de controles flotante: micrófono, cámara, compartir (Sprint 5) y salir.
+  // Silenciar a los demás: control de volumen que pide la accesibilidad (S4-C09). No afecta tu micrófono.
+  const [silenciado, setSilenciado] = useState(false);
+
   const barraControles = (
     <div
       role="toolbar"
@@ -244,6 +247,18 @@ export function Sala() {
             <path d="M10.6 7H13a2 2 0 0 1 2 2v2.4M15 11l6-3v8l-2.2-1.1M3 7h2M3 7v8a2 2 0 0 0 2 2h8a2 2 0 0 0 1.4-.6M3 3l18 18" />
           ),
         )}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setSilenciado(!silenciado);
+          avisar(silenciado ? "Vuelves a oír a los demás" : "Silenciaste a los demás", 2000);
+        }}
+        aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        className={`${claseBoton} ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
+      >
+        {icono(<path d={silenciado ? "M11 5 6 9H3v6h3l5 4ZM16 9l5 6M21 9l-5 6" : "M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"} />)}
       </button>
       <button type="button" disabled aria-label="Compartir pantalla (próximamente)" title="Compartir pantalla: llega en el siguiente sprint" className={`${claseBoton} cursor-not-allowed bg-sala-campo text-suave opacity-60`}>
         {icono(<path d="M3 5h18v11H3ZM8 20h8M12 16v4" />)}
@@ -397,9 +412,15 @@ export function Sala() {
 
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 sm:px-4 sm:pb-3 lg:flex-row lg:pb-4">
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
-              <div className="relative flex h-[34dvh] min-h-[9rem] max-h-[42dvh] min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1">
+              <div
+                className={`relative flex min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 ${
+                  personas.length > 4 ? "h-[52dvh] min-h-[16rem] max-h-[56dvh]" : "h-[34dvh] min-h-[9rem] max-h-[42dvh]"
+                }`}
+              >
                 <div
-                  className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20"
+                  className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20 ${
+                    personas.length > 4 ? "max-lg:pb-[5.75rem]" : ""
+                  }`}
                 >
                   <MosaicoPersonas
                     personas={personas}
@@ -408,7 +429,7 @@ export function Sala() {
                     remotos={videollamada.remotos}
                     enVideollamada={videollamada.estado === "dentro"}
                   />
-                  <SonidoRemoto remotos={videollamada.remotos} />
+                  <SonidoRemoto remotos={videollamada.remotos} silenciado={silenciado} />
                 </div>
 
                 <div className="absolute inset-x-0 bottom-5 hidden justify-center lg:flex">{barraControles}</div>
