@@ -113,7 +113,7 @@ export function ModalAccesible({
         aria-describedby={
           descripcion ? "modal-descripcion" : undefined
         }
-        className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-borde bg-fondo p-5 shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-6"
+        className="m-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-borde bg-fondo p-5 shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-6"
       >
         <h2
           id="modal-titulo"
