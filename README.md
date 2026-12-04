@@ -153,6 +153,9 @@ Necesita, en local:
    **nunca** se sube al repositorio (está en `.gitignore`).
 4. Google Chrome instalado (o `npx playwright install chromium` y `E2E_NAVEGADOR=chromium`).
 
+La prueba siempre levanta su propio frontend con `VITE_USE_MOCKS=false` (aunque `.env.local` diga otra cosa),
+porque en modo simulado no hay servidores de verdad. Por eso el puerto 5173 debe estar libre.
+
 ```bash
 cp .env.e2e.example .env.e2e.local   # y llenar las tres cuentas
 npm run test:e2e                     # levanta el frontend si no está corriendo
