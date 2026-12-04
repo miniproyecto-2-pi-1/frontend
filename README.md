@@ -85,6 +85,34 @@ docker run -p 5173:80 frontend
 El `docker-compose.yml` vive en el repositorio `backend-api` y busca este proyecto en `../frontend`.
 Ver el README de `backend-api` ("Todo el sistema").
 
+## Videollamada (US-12)
+
+Las personas de una sala se ven y se escuchan por **WebRTC**, en malla: cada navegador se conecta directo con
+cada uno de los demás (con [simple-peer](https://github.com/feross/simple-peer)). El video y el audio no pasan por
+nuestros servidores; `backend-realtime` solo pasa las señales para que los navegadores se encuentren.
+El contrato de eventos está en `backend-realtime/docs/senalizacion-webrtc.md` (TS-03).
+
+- Se entra a la videollamada al resolver los permisos: con cámara y micrófono, con uno solo o sin nada. Sin permisos
+  se sigue viendo y oyendo a los demás.
+- Quien entra le ofrece la conexión a los que ya estaban (`initiator: true`); los demás responden.
+- Apagar la cámara no cierra las conexiones: se deja de enviar la pista y los demás ven el avatar. El micrófono
+  solo se silencia.
+- Si una conexión falla, esa casilla lo dice («No pudimos conectar con Ana. Reintentando…») y se rehace una vez.
+- Si la videollamada está llena (6 personas por defecto), se avisa y se sigue con el chat.
+- Al salir de la sala, al cerrar la pestaña o si se elimina la sala, se cierran las conexiones y se apagan la cámara
+  y el micrófono.
+
+| Archivo | Qué hace |
+| --- | --- |
+| `src/hooks/useVideollamada.ts` | Entrar y salir, una conexión por participante, pistas, reintentos y reconexión |
+| `src/tiempoReal.ts` | Eventos `webrtc:*` y `medios:estado` del cliente de Socket.IO (y su versión simulada en `src/mocks`) |
+| `src/components/sala/MosaicoPersonas.tsx` | Video o avatar de cada persona y su estado |
+| `src/components/sala/SonidoRemoto.tsx` | Audio de los demás y el botón «Activar sonido» si el navegador lo bloquea |
+| `src/webrtc/simplePeer.ts` | Carga la versión para navegador de simple-peer (sin polyfills ni cambios en Vite) |
+
+En modo simulado (`VITE_USE_MOCKS=true`) no hay otros navegadores con quienes conectarse; con
+`salonMock.videollamadaLlena(true)` en la consola se prueba el aviso de videollamada llena.
+
 ## Despliegue en Vercel
 
 1. Importar este repositorio en Vercel (framework: Vite).
@@ -100,7 +128,39 @@ Ver el README de `backend-api` ("Todo el sistema").
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Revisa los tipos y compila para producción en `dist/` |
 | `npm run preview` | Sirve `dist/` para probarlo |
-| `npm run typecheck` | Solo revisa los tipos |
+| `npm run typecheck` | Solo revisa los tipos (de la app y de las pruebas e2e) |
+| `npm run test:e2e` | Pruebas de punta a punta de la videollamada con Playwright (ver abajo) |
+
+## Pruebas e2e
+
+`npm run test:e2e` abre **tres navegadores** (Chrome con cámara y micrófono falsos), los hace ingresar con tres
+cuentas de prueba, crea una sala y comprueba:
+
+1. Los tres entran y cada uno ve dos videos remotos reproduciéndose.
+2. Quien entra con la cámara y el micrófono bloqueados ve los pasos para habilitarlos, sigue con el chat y aun así
+   ve y oye a los otros dos.
+3. Al apagar la cámara los demás ven el avatar, y al encenderla otra vez el video.
+4. Al silenciar el micrófono los demás ven el estado.
+5. Quien sale desaparece para los otros dos.
+
+Al terminar elimina la sala de prueba.
+
+Necesita, en local:
+
+1. `backend-realtime` con la señalización (TS-03) en `http://localhost:3001` (`npm run dev` en ese repositorio).
+2. La API: `backend-api` en local (`VITE_API_URL=http://localhost:3000`) o la de producción.
+3. Tres cuentas de prueba con su perfil completo en `.env.e2e.local` (copiar `.env.e2e.example`). Ese archivo
+   **nunca** se sube al repositorio (está en `.gitignore`).
+4. Google Chrome instalado (o `npx playwright install chromium` y `E2E_NAVEGADOR=chromium`).
+
+La prueba siempre levanta su propio frontend con `VITE_USE_MOCKS=false` (aunque `.env.local` diga otra cosa),
+porque en modo simulado no hay servidores de verdad. Por eso el puerto 5173 debe estar libre.
+
+```bash
+cp .env.e2e.example .env.e2e.local   # y llenar las tres cuentas
+npm run test:e2e                     # levanta el frontend si no está corriendo
+E2E_VER=1 npm run test:e2e           # igual, pero mostrando los navegadores
+```
 
 ## Flujo de trabajo en GitHub
 
