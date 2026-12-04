@@ -23,6 +23,9 @@ import { useVideollamada } from "../hooks/useVideollamada";
 import { useSesion } from "../sesion/SesionContext";
 import type { SalaPropia } from "./MisSalas";
 
+// Confirmación que se ve en Mis salas al salir (como en el prototipo).
+const AVISO_SALIDA = "Saliste de la sala. Tu cámara y tu micrófono se apagaron.";
+
 export function Sala() {
   const { id = "" } = useParams();
   const ubicacion = useLocation();
@@ -207,6 +210,38 @@ export function Sala() {
   const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
 
   // Barra de controles flotante: micrófono, cámara, compartir (Sprint 5) y salir.
+  // Silenciar a los demás: control de volumen que pide la accesibilidad (S4-C09). No afecta tu micrófono.
+  const [silenciado, setSilenciado] = useState(false);
+
+  // Los mensajes del cuadro de video se pueden cerrar. Vuelven si la situación cambia: otro estado de los permisos,
+  // o quedarte otra vez a solas después de haber tenido compañía.
+  const [permisosCerrado, setPermisosCerrado] = useState(false);
+  const [invitacionCerrada, setInvitacionCerrada] = useState(false);
+  const acompanado = personas.length > 1;
+  useEffect(() => setPermisosCerrado(false), [medios.estado, id]);
+  useEffect(() => setInvitacionCerrada(false), [acompanado, id]);
+  const mostrarPermisos = sinMedios && !permisosCerrado;
+  const mostrarInvitacion = personas.length === 1 && !invitacionCerrada;
+
+  // La X de un mensaje: al desaparecer, el foco pasa al botón del micrófono para no volver al principio de la página.
+  const botonCerrar = (texto: string, alCerrar: () => void) => (
+    <button
+      type="button"
+      aria-label={texto}
+      title={texto}
+      onClick={() => {
+        alCerrar();
+        const botones = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-control="microfono"]'));
+        botones.find((boton) => boton.offsetParent !== null)?.focus();
+      }}
+      className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+        <path d="M6 6l12 12M18 6 6 18" />
+      </svg>
+    </button>
+  );
+
   const barraControles = (
     <div
       role="toolbar"
@@ -215,8 +250,9 @@ export function Sala() {
     >
       <button
         type="button"
+        data-control="microfono"
         onClick={() => void pulsarMicrofono()}
-        disabled={medios.estado === "pidiendo"}
+        aria-disabled={medios.estado === "pidiendo"}
         aria-label={medios.microfono ? "Apagar micrófono" : "Encender micrófono"}
         title={medios.microfono ? "Apagar micrófono" : "Encender micrófono"}
         className={`${claseBoton} ${medios.microfono ? "bg-sala-campo text-texto hover:bg-principal-suave" : "bg-error-fondo text-error"}`}
@@ -232,7 +268,7 @@ export function Sala() {
       <button
         type="button"
         onClick={() => void pulsarCamara()}
-        disabled={medios.estado === "pidiendo"}
+        aria-disabled={medios.estado === "pidiendo"}
         aria-label={medios.camara ? "Apagar cámara" : "Encender cámara"}
         title={medios.camara ? "Apagar cámara" : "Encender cámara"}
         className={`${claseBoton} ${medios.camara ? "bg-sala-campo text-texto hover:bg-principal-suave" : "bg-error-fondo text-error"}`}
@@ -248,10 +284,21 @@ export function Sala() {
       <button type="button" disabled aria-label="Compartir pantalla (próximamente)" title="Compartir pantalla: llega en el siguiente sprint" className={`${claseBoton} cursor-not-allowed bg-sala-campo text-suave opacity-60`}>
         {icono(<path d="M3 5h18v11H3ZM8 20h8M12 16v4" />)}
       </button>
-
       <span aria-hidden="true" className="h-7 w-px bg-borde" />
+      <button
+        type="button"
+        onClick={() => {
+          setSilenciado(!silenciado);
+          avisar(silenciado ? "Vuelves a oír a los demás" : "Silenciaste a los demás", 2000);
+        }}
+        aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        className={`${claseBoton} ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
+      >
+        {icono(<path d={silenciado ? "M11 5 6 9H3v6h3l5 4ZM16 9l5 6M21 9l-5 6" : "M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"} />)}
+      </button>
 
-      <Link to="/salas" aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16`}>
+      <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16`}>
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
     </div>
@@ -261,7 +308,7 @@ export function Sala() {
     // La sala ocupa toda la pantalla: mosaico, panel de chat y participantes, y controles siempre accesibles.
     <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col overflow-hidden bg-sala-fondo focus:outline-none">
       <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
-        <Link to="/salas" aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
+        <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
         </Link>
 
@@ -369,8 +416,6 @@ export function Sala() {
           )
         ) : (
           <>
-            <AvisosSala avisos={[...avisos, ...videollamada.avisos]} />
-
             {videollamada.estado === "rechazada" && (
               <div role="status" className="mx-3 mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error sm:mx-4">
                 <span>{videollamada.error}</span>
@@ -380,35 +425,71 @@ export function Sala() {
               </div>
             )}
 
-            {sinMedios && (
-              <div role="status" className="mx-3 mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error sm:mx-4">
-                <span>
-                  {medios.estado === "denegado"
-                    ? "Tu cámara y tu micrófono están bloqueados. Puedes usar el chat."
-                    : medios.estado === "fallo"
-                      ? medios.error
-                      : "Entraste sin cámara ni micrófono. Puedes usar el chat."}
-                </span>
-                <button type="button" onClick={activarMedios} className="min-h-9 font-bold underline">
-                  {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
-                </button>
-              </div>
-            )}
-
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 sm:px-4 sm:pb-3 lg:flex-row lg:pb-4">
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
-              <div className="relative flex h-[34dvh] min-h-[9rem] max-h-[42dvh] min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1">
+              <div
+                className={`relative flex min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 ${
+                  personas.length > 4
+                    ? "h-[52dvh] min-h-[16rem] max-h-[56dvh]"
+                    : // con un mensaje dentro del cuadro (permisos o sala vacía) el celular necesita más alto
+                      mostrarPermisos || mostrarInvitacion
+                      ? "h-[48dvh] min-h-[17rem] max-h-[52dvh]"
+                      : "h-[34dvh] min-h-[9rem] max-h-[42dvh]"
+                }`}
+              >
                 <div
-                  className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20"
+                  className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20 ${
+                    personas.length > 4 ? "max-lg:pb-[5.75rem]" : ""
+                  }`}
                 >
+                  {mostrarPermisos && (
+                    <div role="status" className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-3 py-2 text-xs font-semibold text-error sm:px-4 sm:text-sm lg:absolute lg:left-1/2 lg:top-6 lg:z-[9] lg:mb-0 lg:w-[min(36rem,calc(100%-13rem))] lg:-translate-x-1/2 lg:shadow-lg">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />
+                      </svg>
+                      <span className="min-w-0 flex-1 basis-48">
+                        {medios.estado === "denegado"
+                          ? "Tu cámara y tu micrófono están bloqueados. Los demás no te ven ni te escuchan, pero puedes usar el chat."
+                          : medios.estado === "fallo"
+                            ? medios.error
+                            : "Entraste sin cámara ni micrófono. Los demás no te ven ni te escuchan, pero puedes usar el chat."}
+                      </span>
+                      <button type="button" onClick={activarMedios} className="min-h-9 rounded-xl bg-principal px-3 font-bold text-white hover:bg-enlace">
+                        {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
+                      </button>
+                      {botonCerrar("Cerrar el aviso de cámara y micrófono", () => setPermisosCerrado(true))}
+                    </div>
+                  )}
+                  <AvisosSala
+                    avisos={avisos}
+                    errores={videollamada.remotos
+                      .filter((r) => r.conexion === "error")
+                      .map((r) => `No pudimos conectar el video con ${r.username}. Revisa tu internet.`)}
+                  />
                   <MosaicoPersonas
                     personas={personas}
                     miUid={miUid}
                     medios={{ flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo" }}
                     remotos={videollamada.remotos}
                     enVideollamada={videollamada.estado === "dentro"}
+                    alReintentar={videollamada.reconectar}
                   />
-                  <SonidoRemoto remotos={videollamada.remotos} />
+                  {/* Estado vacío (US-09): solo estás tú. */}
+                  {mostrarInvitacion && (
+                    <div className={`mt-2 flex shrink-0 items-center gap-3 self-center rounded-2xl bg-sala-tarjeta px-4 py-2 lg:absolute lg:left-1/2 lg:z-[9] lg:mt-0 lg:w-max lg:max-w-[calc(100%-10rem)] lg:-translate-x-1/2 lg:bottom-36 text-xs shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:ring-1 dark:ring-white/10 sm:text-sm`}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.01" />
+                      </svg>
+                      <span>
+                        Aún no hay nadie más. Comparte el ID <b className="font-mono">{sala.id}</b> para invitar.
+                      </span>
+                      <button type="button" onClick={() => void copiar()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
+                        Copiar ID
+                      </button>
+                      {botonCerrar("Cerrar la invitación", () => setInvitacionCerrada(true))}
+                    </div>
+                  )}
+                  <SonidoRemoto remotos={videollamada.remotos} silenciado={silenciado} />
                 </div>
 
                 <div className="absolute inset-x-0 bottom-5 hidden justify-center lg:flex">{barraControles}</div>
