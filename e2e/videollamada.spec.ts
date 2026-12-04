@@ -97,11 +97,13 @@ test.describe.serial("Videollamada entre tres navegadores (US-12)", () => {
   test.afterAll(async () => {
     // Se elimina la sala de la prueba (si algo falla aquí no importa: la prueba ya terminó).
     try {
-      await a.pagina.goto(`/salas/${salaId}`);
-      await a.pagina.getByRole("button", { name: /Más acciones de la sala/ }).click();
-      await a.pagina.getByRole("menuitem", { name: "Eliminar sala" }).click();
-      await a.pagina.getByRole("dialog").getByRole("button", { name: "Eliminar sala" }).click();
-      await a.pagina.waitForURL("**/salas");
+      if (!a.pagina.url().includes(`/salas/${salaId}`)) await a.pagina.goto(`/salas/${salaId}`);
+      const sinMedios = a.pagina.getByRole("button", { name: "Continuar sin cámara ni micrófono" });
+      if (await sinMedios.isVisible()) await sinMedios.click();
+      await a.pagina.getByRole("button", { name: /^Más acciones de la sala/ }).click();
+      await a.pagina.getByRole("button", { name: "Eliminar sala", exact: true }).click();
+      await a.pagina.getByRole("dialog").getByRole("button", { name: "Eliminar sala", exact: true }).click();
+      await a.pagina.waitForURL("**/salas", { timeout: 15_000 });
     } catch {
       console.warn(`No se pudo eliminar la sala de prueba ${salaId}; elimínala a mano.`);
     }

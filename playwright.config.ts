@@ -30,8 +30,15 @@ export default defineConfig({
       ],
     },
   },
-  // Levanta el frontend si no está corriendo. Los backends se levantan aparte (ver README).
+  // Levanta el frontend contra los servidores de verdad: VITE_USE_MOCKS=false gana sobre lo que diga .env.local.
+  // No reutiliza un «npm run dev» abierto, porque podría estar en modo simulado. Los backends van aparte (README).
   webServer: process.env.E2E_URL_FRONTEND
     ? undefined
-    : { command: "npm run dev", url: URL_FRONTEND, reuseExistingServer: true, timeout: 60_000 },
+    : {
+        command: "npm run dev",
+        url: URL_FRONTEND,
+        reuseExistingServer: false,
+        timeout: 60_000,
+        env: { VITE_USE_MOCKS: "false", VITE_MOCK_SESION: "false" },
+      },
 });
