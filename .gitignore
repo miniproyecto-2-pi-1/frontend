@@ -5,3 +5,9 @@ dist/
 !.env.example
 *.log
 .DS_Store
+
+# Pruebas e2e: cuentas de prueba y resultados (nunca al repositorio)
+.env.e2e.local
+!.env.e2e.example
+test-results/
+playwright-report/
