@@ -1,165 +1,27 @@
-// Prueba de punta a punta de la videollamada (US-12), los estados de cámara y micrófono (US-13) y compartir pantalla (US-14) con tres navegadores (contextos) de Chrome con cámara y
-// micrófono falsos. Usa el frontend, backend-realtime y backend-api de verdad, y tres cuentas de prueba
-// (.env.e2e.local). Ver «Pruebas e2e» en el README.
+// Prueba de punta a punta de la videollamada (US-12), los estados de cámara y micrófono (US-13) y compartir pantalla
+// (US-14), con tres navegadores (contextos) de Chrome con cámara y micrófono falsos. Usa el frontend, backend-realtime y
+// backend-api de verdad, y tres cuentas de prueba (.env.e2e.local). Ver «Pruebas e2e» en el README.
 
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-
-interface Participante {
-  contexto: BrowserContext;
-  pagina: Page;
-  username: string;
-}
-
-const erroresConsola: string[] = [];
-
-const URL_TIEMPO_REAL = process.env.E2E_URL_TIEMPO_REAL ?? "http://localhost:3001";
-
-function cuenta(n: number) {
-  const correo = process.env[`E2E_CORREO_${n}`];
-  const clave = process.env[`E2E_CLAVE_${n}`];
-  if (!correo || !clave) throw new Error(`Falta E2E_CORREO_${n} o E2E_CLAVE_${n} en .env.e2e.local (ver .env.e2e.example).`);
-  return { correo, clave };
-}
-
-// ---------- Ayudas ----------
-
-// Con --use-fake-ui-for-media-stream, Chrome no muestra el selector de pantalla: entrega una pantalla falsa (16:9; la
-// cámara falsa es 4:3, y así se distinguen). Lo que no se puede tocar desde una prueba se simula alrededor de
-// getDisplayMedia: cancelar el selector, dejarlo abierto y el botón «Dejar de compartir» del navegador.
-interface PantallaE2E {
-  siguiente: "normal" | "cancelar" | "esperar";
-  elegir?: () => void; // con «esperar»: la persona por fin elige una pantalla
-  pista?: MediaStreamTrack;
-}
-type VentanaE2E = Window & { pantallaE2E: PantallaE2E };
-
-function prepararPantalla() {
-  const control: PantallaE2E = { siguiente: "normal" };
-  (window as unknown as VentanaE2E).pantallaE2E = control;
-  const original = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-  navigator.mediaDevices.getDisplayMedia = async (opciones) => {
-    if (control.siguiente === "cancelar") throw new DOMException("Permission denied", "NotAllowedError");
-    const flujo = await original(opciones);
-    if (control.siguiente === "esperar") await new Promise<void>((elegir) => (control.elegir = elegir));
-    control.pista = flujo.getVideoTracks()[0];
-    return flujo;
-  };
-}
-
-const alAbrirSelector = (p: Participante, siguiente: PantallaE2E["siguiente"]) =>
-  p.pagina.evaluate((valor) => void ((window as unknown as VentanaE2E).pantallaE2E.siguiente = valor), siguiente);
-
-async function ingresar(browser: Browser, n: number): Promise<Participante> {
-  const contexto = await browser.newContext({ permissions: ["camera", "microphone"] });
-  await contexto.addInitScript(prepararPantalla);
-  const pagina = await contexto.newPage();
-  // Errores de la consola: al final no debe haber ninguno. (Sin el texto completo: podría traer datos de la cuenta.)
-  pagina.on("console", (m) => m.type() === "error" && erroresConsola.push(`Navegador ${n}: ${m.text().slice(0, 200)}`));
-  pagina.on("pageerror", (e) => erroresConsola.push(`Navegador ${n}: ${e.message.slice(0, 200)}`));
-  const { correo, clave } = cuenta(n);
-  await pagina.goto("/ingreso");
-  await pagina.getByLabel("Correo electrónico").fill(correo);
-  await pagina.getByLabel("Contraseña", { exact: true }).fill(clave);
-  await pagina.getByRole("button", { name: "Entrar", exact: true }).click();
-  await pagina.waitForURL("**/salas");
-  return { contexto, pagina, username: "" };
-}
-
-// Entra a la sala. Con «permitir» acepta la cámara y el micrófono; si no, sigue solo con el chat.
-async function entrarASala(p: Participante, salaId: string, permitir = true) {
-  await p.pagina.goto(`/salas/${salaId}`);
-  const boton = permitir ? "Permitir cámara y micrófono" : "Continuar sin cámara ni micrófono";
-  await p.pagina.getByRole("button", { name: boton }).click();
-  // Mi propia casilla dice mi nombre: «Video de Ana (tú), …».
-  const mia = p.pagina.getByRole("listitem", { name: /^Video de .+ \(tú\)/ });
-  await expect(mia).toBeVisible();
-  p.username = /^Video de (.+) \(tú\)/.exec((await mia.getAttribute("aria-label")) ?? "")?.[1] ?? "";
-}
-
-// Casilla de otra persona en la pantalla de «p».
-const casilla = (p: Participante, de: Participante): Locator =>
-  p.pagina.getByRole("listitem", { name: new RegExp(`^Video de ${de.username}(,|$)`) });
-
-// Videos remotos que se están reproduciendo de verdad (llegan cuadros: videoWidth > 0).
-async function videosRemotosReproduciendo(p: Participante): Promise<number> {
-  return p.pagina.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLVideoElement>('li[aria-label^="Video de "] video'))
-      .filter((video) => !video.closest("li")?.getAttribute("aria-label")?.includes("(tú)"))
-      .filter((video) => video.videoWidth > 0 && !video.paused && video.readyState >= 2).length,
-  );
-}
-
-async function esperarVideosRemotos(p: Participante, cantidad: number) {
-  await expect.poll(() => videosRemotosReproduciendo(p), { message: `${p.username} debería ver ${cantidad} videos remotos` }).toBe(cantidad);
-}
-
-// La casilla de «de» en la pantalla de «p» muestra su video reproduciéndose.
-async function esperarVideoDe(p: Participante, de: Participante) {
-  await expect
-    .poll(() =>
-      casilla(p, de)
-        .locator("video")
-        .evaluateAll((videos) => videos.some((v) => (v as HTMLVideoElement).videoWidth > 0)),
-    )
-    .toBe(true);
-}
-
-// Ancho / alto del video que se ve en la casilla de «de»; 0 si no hay o todavía no llegan cuadros.
-const proporcion = (p: Participante, de: Participante) =>
-  casilla(p, de)
-    .locator("video")
-    .evaluateAll((videos) => {
-      const video = videos[0] as HTMLVideoElement | undefined;
-      return video?.videoHeight ? video.videoWidth / video.videoHeight : 0;
-    });
-const botonCompartir = (p: Participante) => p.pagina.getByRole("button", { name: "Compartir pantalla", exact: true });
-const botonDejar = (p: Participante) => p.pagina.getByRole("button", { name: "Dejar de compartir pantalla" });
-
-// «p» ve la pantalla de «de»: etiqueta, nombre accesible, primer lugar y video 16:9 que no se recorta.
-async function esperarPantallaDe(p: Participante, de: Participante) {
-  await expect(casilla(p, de)).toHaveAccessibleName(/presentando su pantalla/);
-  await expect(casilla(p, de)).toContainText("Presentando");
-  await expect(p.pagina.getByRole("list", { name: "Personas en la sala" }).getByRole("listitem").first()).toHaveAccessibleName(new RegExp(`^Video de ${de.username},`));
-  await expect.poll(() => proporcion(p, de)).toBeGreaterThan(1.6);
-  expect(await casilla(p, de).locator("video").evaluate((v) => getComputedStyle(v).objectFit)).toBe("contain");
-}
-
-// «p» ve otra vez la cámara de «de» (4:3) y ya no dice que presenta.
-async function esperarCamaraDe(p: Participante, de: Participante) {
-  await expect(casilla(p, de)).not.toContainText("Presentando");
-  await expect.poll(() => proporcion(p, de)).toBeLessThan(1.5);
-  await esperarVideoDe(p, de);
-}
-
-// Fila de «de» en la Lista de Participantes de «p». Sirve aunque la pestaña abierta sea la del chat.
-const fila = (p: Participante, de: Participante): Locator =>
-  p.pagina.locator('ul[aria-label="Personas en línea"] > li').filter({ hasText: de.username });
-
-// Un anuncio para el lector de pantalla dentro de la región aria-live de la sala.
-const anuncio = (p: Participante, texto: string): Locator => p.pagina.locator('[role="status"][aria-live="polite"] p', { hasText: texto });
-
-// Volumen máximo de todo el audio que le llega a «p» en 2,5 segundos (el micrófono falso suena con un pitido).
-const volumenRecibido = (p: Participante): Promise<number> =>
-  p.pagina.evaluate(async () => {
-    const contexto = new AudioContext();
-    await contexto.resume();
-    const analizador = contexto.createAnalyser();
-    for (const audio of document.querySelectorAll("audio")) {
-      if (audio.srcObject instanceof MediaStream) contexto.createMediaStreamSource(audio.srcObject).connect(analizador);
-    }
-    const muestras = new Float32Array(analizador.fftSize);
-    let maximo = 0;
-    const fin = performance.now() + 2500;
-    while (performance.now() < fin) {
-      analizador.getFloatTimeDomainData(muestras);
-      for (const m of muestras) maximo = Math.max(maximo, Math.abs(m));
-      await new Promise((listo) => setTimeout(listo, 20));
-    }
-    await contexto.close();
-    return maximo;
-  });
-
-// ---------- Prueba ----------
+import { expect, test } from "@playwright/test";
+import {
+  type Participante,
+  type VentanaE2E,
+  abrirSalaDePrueba,
+  alAbrirSelector,
+  anuncio,
+  botonCompartir,
+  botonDejar,
+  casilla,
+  cerrarSalaDePrueba,
+  entrarASala,
+  erroresConsola,
+  esperarCamaraDe,
+  esperarPantallaDe,
+  esperarVideoDe,
+  esperarVideosRemotos,
+  fila,
+  volumenRecibido,
+} from "./ayudas";
 
 test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)", () => {
   let a: Participante;
@@ -168,33 +30,11 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
   let salaId = "";
 
   test.beforeAll(async ({ browser, request }) => {
-    const salud = await request.get(`${URL_TIEMPO_REAL}/health`).catch(() => null);
-    if (!salud?.ok()) throw new Error(`backend-realtime no responde en ${URL_TIEMPO_REAL}/health. Levántalo antes (ver README).`);
-
-    [a, b, c] = await Promise.all([ingresar(browser, 1), ingresar(browser, 2), ingresar(browser, 3)]);
-
-    // A crea una sala nueva para la prueba.
-    await a.pagina.getByRole("button", { name: /Nueva sala/ }).click();
-    await a.pagina.getByLabel("Nombre de la sala").fill(`E2E videollamada ${Date.now().toString(36)}`);
-    await a.pagina.getByRole("button", { name: "Crear sala" }).click();
-    await a.pagina.waitForURL(/\/salas\/[^/]+$/);
-    salaId = decodeURIComponent(new URL(a.pagina.url()).pathname.split("/").pop() ?? "");
+    ({ a, b, c, salaId } = await abrirSalaDePrueba(browser, request));
   });
 
   test.afterAll(async () => {
-    // Se elimina la sala de la prueba (si algo falla aquí no importa: la prueba ya terminó).
-    try {
-      if (!a.pagina.url().includes(`/salas/${salaId}`)) await a.pagina.goto(`/salas/${salaId}`);
-      const sinMedios = a.pagina.getByRole("button", { name: "Continuar sin cámara ni micrófono" });
-      if (await sinMedios.isVisible()) await sinMedios.click();
-      await a.pagina.getByRole("button", { name: /^Más acciones de la sala/ }).click();
-      await a.pagina.getByRole("button", { name: "Eliminar sala", exact: true }).click();
-      await a.pagina.getByRole("dialog").getByRole("button", { name: "Eliminar sala", exact: true }).click();
-      await a.pagina.waitForURL("**/salas", { timeout: 15_000 });
-    } catch {
-      console.warn(`No se pudo eliminar la sala de prueba ${salaId}; elimínala a mano.`);
-    }
-    await Promise.all([a, b, c].map((p) => p?.contexto.close()));
+    await cerrarSalaDePrueba(a, [b, c], salaId);
   });
 
   test("1. tres navegadores entran a la sala y cada uno ve dos videos remotos reproduciéndose", async () => {
