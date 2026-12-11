@@ -1,17 +1,19 @@
 import type { AvisoPresencia } from "../../hooks/useSalaPersonas";
 
 // Avisos breves arriba al centro del cuadro de video, como en el prototipo: verde cuando alguien se une,
-// blanco cuando sale y rojo si falla un video. Están en una región «status» para que el lector de
+// blanco cuando sale, morado cuando alguien empieza o deja de presentar y rojo si algo falla. Están en una región «status» para que el lector de
 // pantalla los anuncie sin mover el foco (WCAG 4.1.3).
 const ICONOS = {
   entra: <path d="m5 12 5 5 9-10" />,
   sale: <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />,
+  pantalla: <path d="M3 5h18v11H3ZM8 20h8M12 16v4" />,
   error: <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />,
 };
 
 const COLORES = {
   entra: "bg-exito-fondo text-exito",
   sale: "bg-sala-tarjeta text-texto dark:ring-1 dark:ring-white/10",
+  pantalla: "bg-principal text-white",
   error: "bg-error-fondo text-error",
 };
 

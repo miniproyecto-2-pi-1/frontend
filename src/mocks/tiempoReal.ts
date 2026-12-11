@@ -1,5 +1,6 @@
-import type { ClienteSala, EstadoConexion } from "../tiempoReal";
-import { MAXIMO_MENSAJE, type Mensaje, type Persona } from "../tipos";
+import type { ClienteSala, EstadoConexion, EstadoMediosRemoto, EstadoPantallaRemoto, SenalRecibida } from "../tiempoReal";
+import { MAXIMO_MENSAJE, type Mensaje, type ParVideo, type Persona } from "../tipos";
+import { crearParticipanteVideo, type ParticipanteVideo } from "./participanteVideo";
 import { existeSala, guardarMensaje } from "./salas";
 import { usuarioMock } from "./usuario";
 
@@ -13,9 +14,13 @@ import { usuarioMock } from "./usuario";
 //   salonMock.eliminarSala()            → el anfitrión eliminó la sala.
 //   salonMock.estado("reconectando")    → «conectado», «reconectando» o «sin-conexion».
 //   salonMock.videollamadaLlena(true)   → la próxima entrada a la videollamada responde que está llena.
+//   salonMock.video("Ana", { camara: true, microfono: false }) → Ana entra a la videollamada o cambia su estado.
+//   salonMock.presenta("Ana") / salonMock.presenta("Ana", false) → Ana empieza o deja de compartir su pantalla.
 //
-// Videollamada: el simulador responde al contrato de backend-realtime, pero no hay otros navegadores con quienes
-// conectarse. Las personas simuladas están solo en el chat; entrar a la videollamada devuelve una lista vacía.
+// Videollamada: el simulador responde al contrato de backend-realtime. Las personas que llegan con «entra» están solo
+// en el chat; las que llegan con «video» o «presenta» se conectan de verdad por WebRTC desde esta misma pestaña y
+// envían un dibujo (src/mocks/participanteVideo.ts). Para ver la llegada tardía, hay que llamarlas antes de responder
+// la ventana de permisos.
 
 const DEMORA_MS = 350;
 
@@ -34,7 +39,11 @@ interface GanchosMock {
   eliminarSala: () => void;
   estado: (estado: EstadoConexion) => void;
   videollamadaLlena: (llena: boolean) => void;
+  video: (username: string, estado?: { camara?: boolean; microfono?: boolean }) => Promise<void>;
+  presenta: (username: string, compartiendo?: boolean) => Promise<void>;
 }
+
+const MI_SOCKET = "mock-yo";
 
 declare global {
   interface Window {
@@ -58,6 +67,15 @@ export function crearClienteMock(): ClienteSala {
   let sala = "";
   let otras: Persona[] = []; // al entrar a la sala solo estás tú
   let llena = false;
+  // Videollamada simulada.
+  const enVideo = new Map<string, ParticipanteVideo>(); // por socketId
+  const parEntro = new Set<(d: { roomId: string; par: ParVideo }) => void>();
+  const parSalio = new Set<(d: { roomId: string; socketId: string }) => void>();
+  const senales = new Set<(d: SenalRecibida) => void>();
+  const estadoMedios = new Set<(d: EstadoMediosRemoto) => void>();
+  const estadoPantalla = new Set<(d: EstadoPantallaRemoto) => void>();
+  let dentro = false; // yo estoy en la videollamada
+  let comparto = false;
 
   const cambiarEstado = (estado: EstadoConexion) => {
     ultimoEstado = estado;
@@ -75,6 +93,30 @@ export function crearClienteMock(): ClienteSala {
     mensajes.forEach((oyente) => oyente(mensaje));
   };
 
+  const socketDe = (username: string) => `mock-video-${username}`;
+  const salirDeVideo = (username: string) => {
+    const socketId = socketDe(username);
+    const participante = enVideo.get(socketId);
+    if (!participante) return;
+    enVideo.delete(socketId);
+    participante.salir();
+    if (dentro) parSalio.forEach((oyente) => oyente({ roomId: sala, socketId }));
+  };
+  const entrarEnVideo = async (username: string, camara: boolean, microfono: boolean): Promise<ParticipanteVideo> => {
+    const Peer = (await import("../webrtc/simplePeer")).default;
+    const socketId = socketDe(username);
+    const par: ParVideo = { ...persona(username), socketId, camara, microfono, pantalla: false };
+    const participante = crearParticipanteVideo(par, Peer, (senal) => {
+      if (dentro) setTimeout(() => senales.forEach((oyente) => oyente({ roomId: sala, de: socketId, senal })), 0);
+    });
+    enVideo.set(socketId, participante);
+    if (dentro) {
+      parEntro.forEach((oyente) => oyente({ roomId: sala, par: { ...par } }));
+      participante.conectar(true); // quien entra ofrece
+    }
+    return participante;
+  };
+
   const ganchos: GanchosMock = {
     mensaje: (texto, username = "Juan") =>
       recibir(texto, otras.find((p) => p.username === username) ?? persona(username)),
@@ -83,6 +125,7 @@ export function crearClienteMock(): ClienteSala {
       avisarPresencia();
     },
     sale: (username) => {
+      salirDeVideo(username);
       otras = otras.filter((p) => p.username !== username);
       avisarPresencia();
     },
@@ -91,6 +134,27 @@ export function crearClienteMock(): ClienteSala {
     estado: cambiarEstado,
     videollamadaLlena: (valor) => {
       llena = valor;
+    },
+    async video(username, { camara, microfono } = {}) {
+      ganchos.entra(username);
+      const actual = enVideo.get(socketDe(username));
+      if (!actual) {
+        await entrarEnVideo(username, camara ?? true, microfono ?? true);
+        return;
+      }
+      actual.cambiar({ camara: camara ?? actual.par.camara, microfono: microfono ?? actual.par.microfono });
+      const { socketId, camara: conCamara, microfono: conMicrofono } = actual.par;
+      if (dentro) estadoMedios.forEach((oyente) => oyente({ roomId: sala, socketId, camara: conCamara, microfono: conMicrofono }));
+    },
+    async presenta(username, compartiendo = true) {
+      ganchos.entra(username);
+      const actual = enVideo.get(socketDe(username)) ?? (await entrarEnVideo(username, true, true));
+      if (compartiendo && (comparto || [...enVideo.values()].some((p) => p.par.pantalla && p !== actual))) {
+        console.warn("[mock] Ya hay una pantalla compartida: solo una persona a la vez.");
+        return;
+      }
+      actual.cambiar({ pantalla: compartiendo });
+      if (dentro) estadoPantalla.forEach((oyente) => oyente({ roomId: sala, socketId: actual.par.socketId, compartiendo }));
     },
   };
   window.salonMock = ganchos;
@@ -141,19 +205,50 @@ export function crearClienteMock(): ClienteSala {
       await esperar(150);
       if (!sala || roomId.trim().toUpperCase() !== sala) throw new Error("Primero debes entrar a la sala.");
       if (llena) throw new Error("La videollamada está llena (máximo 6 personas). Puedes seguir usando el chat.");
-      return { iceServers: [], pares: [] };
+      dentro = true;
+      return { iceServers: [], pares: [...enVideo.values()].map((p) => ({ ...p.par })) };
     },
-    // Nadie más está en la videollamada simulada: las señales y el estado no tienen a quién llegar.
-    async enviarSenal() {
-      throw new Error("Esa persona ya no está en la videollamada.");
+    async enviarSenal(_roomId, para, senal) {
+      const participante = enVideo.get(para);
+      if (!participante) throw new Error("Esa persona ya no está en la videollamada.");
+      participante.recibirSenal(senal as Record<string, unknown>);
     },
-    async enviarEstadoMedios() {},
-    async salirVideollamada() {},
-    alParEntro: () => () => undefined,
-    alSenal: () => () => undefined,
-    alParSalio: () => () => undefined,
-    alEstadoMedios: () => () => undefined,
+    async enviarEstadoMedios() {}, // nadie más lo ve
+    async enviarEstadoPantalla(_roomId, compartiendo) {
+      await esperar(100);
+      const otra = compartiendo && [...enVideo.values()].find((p) => p.par.pantalla);
+      if (otra) throw new Error(`${otra.par.username} ya está compartiendo su pantalla. Espera a que termine.`);
+      comparto = compartiendo;
+      estadoPantalla.forEach((oyente) => oyente({ roomId: sala, socketId: MI_SOCKET, compartiendo }));
+    },
+    async salirVideollamada() {
+      dentro = false;
+      comparto = false;
+      enVideo.forEach((p) => p.desconectar());
+    },
+    alParEntro(oyente) {
+      parEntro.add(oyente);
+      return () => void parEntro.delete(oyente);
+    },
+    alSenal(oyente) {
+      senales.add(oyente);
+      return () => void senales.delete(oyente);
+    },
+    alParSalio(oyente) {
+      parSalio.add(oyente);
+      return () => void parSalio.delete(oyente);
+    },
+    alEstadoMedios(oyente) {
+      estadoMedios.add(oyente);
+      return () => void estadoMedios.delete(oyente);
+    },
+    alEstadoPantalla(oyente) {
+      estadoPantalla.add(oyente);
+      return () => void estadoPantalla.delete(oyente);
+    },
     cerrar() {
+      enVideo.forEach((p) => p.salir());
+      enVideo.clear();
       sala = "";
       // Solo se quitan los ganchos propios: otra conexión (por ejemplo, la de React en desarrollo) puede haber puesto los suyos.
       if (window.salonMock === ganchos) delete window.salonMock;

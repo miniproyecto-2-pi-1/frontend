@@ -16,6 +16,9 @@ import type { EstadoMedios } from "./useMediosPropios";
 //     conexión (initiator: false) cuando les llega esa primera oferta. Así nunca se cruzan dos ofertas.
 //   - Apagar la cámara no cierra la conexión: se reemplaza la pista por nada (replaceTrack) y se avisa con
 //     «medios:estado»; al encenderla se vuelve a reemplazar por la pista nueva.
+//   - Compartir pantalla (US-14) usa esa misma pista de video: se pide el turno con «pantalla:estado» y, solo si el
+//     servidor lo da, la pista de la pantalla reemplaza a la de la cámara en cada conexión. Al detener, vuelve la
+//     cámara si está encendida.
 //
 // Dentro de cada señal se agrega «gen», el número de intento de esa conexión. Si una conexión falla y se rehace,
 // las señales viejas que lleguen tarde se descartan. El servidor no lee el contenido de las señales.
@@ -77,14 +80,25 @@ const codigoError = (error: unknown) =>
   (typeof error === "object" && error !== null && "code" in error && String((error as { code: unknown }).code)) ||
   (error instanceof Error ? error.name : "DESCONOCIDO");
 
-interface Pantalla {
+interface Interfaz {
   publicar: (remotos: ParRemoto[]) => void;
   avisar: (texto: string, tipo: AvisoPresencia["tipo"]) => void;
+  compartir: (flujo: MediaStream | null) => void; // la pantalla que comparto, o null
+}
+
+// Cerrar el selector de pantalla (o no dar permiso) no es un fallo: no cambia nada.
+const esCancelacion = (error: unknown) => error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError");
+
+function mensajePantalla(error: unknown): string {
+  const nombre = error instanceof DOMException ? error.name : "";
+  if (nombre === "NotFoundError") return "No encontramos ninguna pantalla para compartir.";
+  if (nombre === "NotReadableError") return "Tu sistema no dejó capturar esa pantalla. Elige otra ventana o inténtalo de nuevo.";
+  return "No pudimos compartir tu pantalla. Inténtalo de nuevo.";
 }
 
 // Todo lo que pasa mientras se está en la videollamada de una sala con un cliente. Se crea al montar (o al cambiar
-// de sala o de conexión) y se desarma al salir. Es código normal, sin React: la pantalla se entera con «publicar».
-function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: MediosLlamada }, pantalla: Pantalla) {
+// de sala o de conexión) y se desarma al salir. Es código normal, sin React: la interfaz se entera con «publicar».
+function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: MediosLlamada }, interfaz: Interfaz) {
   const conexiones = new Map<string, Conexion>();
   const remotos = new Map<string, ParRemoto>();
   const reintentos = new Map<string, number>();
@@ -95,8 +109,10 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
   let activa = false; // true entre una entrada aceptada y la salida
   let turno = 0; // cambia en cada salida: una entrada que responde tarde ya no cuenta
   let estadoEnviado = { camara: false, microfono: false };
+  // Pantalla que comparto (US-14). Solo se envía a los demás cuando el servidor da el turno («aceptada»).
+  let compartida: { flujo: MediaStream; aceptada: boolean } | null = null;
 
-  const publicar = () => pantalla.publicar([...remotos.values()].sort((a, b) => a.orden - b.orden));
+  const publicar = () => interfaz.publicar([...remotos.values()].sort((a, b) => a.orden - b.orden));
 
   const cambiar = (socketId: string, cambios: Partial<ParRemoto>) => {
     const actual = remotos.get(socketId);
@@ -113,13 +129,18 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
 
   // ---------- Pistas propias ----------
 
-  // Deja la conexión enviando las pistas que hay ahora en el flujo propio, sin cerrarla:
+  // Pista que hay que enviar ahora. Mientras comparto, el video es la pantalla aunque prenda o apague la cámara.
+  function pistaActual(tipo: Tipo): MediaStreamTrack | null {
+    const flujo = tipo === "video" && compartida?.aceptada ? compartida.flujo : medios.current.flujo;
+    return flujo?.getTracks().find((p) => p.kind === tipo && p.readyState === "live") ?? null;
+  }
+
+  // Deja la conexión enviando las pistas que hay ahora (cámara o pantalla, y micrófono), sin cerrarla:
   //   - si ya se había agregado una pista de ese tipo, se reemplaza (por la nueva o por nada);
   //   - si no, se agrega, y simple-peer renegocia solo.
   function sincronizarPistas(c: Conexion) {
-    const flujo = medios.current.flujo;
     for (const tipo of TIPOS) {
-      const actual = flujo?.getTracks().find((p) => p.kind === tipo && p.readyState === "live") ?? null;
+      const actual = pistaActual(tipo);
       if (actual === c.enviadas[tipo]) continue;
       try {
         const clave = c.claves[tipo];
@@ -128,8 +149,9 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
           c.peer.replaceTrack(clave, actual as MediaStreamTrack, c.flujoEnviado);
           if (actual) c.claves[tipo] = actual;
           c.enviadas[tipo] = actual;
-        } else if (actual && flujo) {
-          const destino = c.flujoEnviado ?? flujo;
+        } else if (actual) {
+          // Sin cámara ni micrófono también se puede compartir la pantalla: entonces no hay flujo propio.
+          const destino = c.flujoEnviado ?? medios.current.flujo ?? new MediaStream();
           c.peer.addTrack(actual, destino);
           c.flujoEnviado = destino;
           c.claves[tipo] = actual;
@@ -139,6 +161,50 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
         console.warn("[videollamada] No se pudo actualizar una pista.", { socketId: c.socketId, tipo, codigo: codigoError(error) });
       }
     }
+  }
+
+  // ---------- Compartir pantalla (US-14) ----------
+
+  // Pide el turno al servidor y, si lo da, cambia la pista de video en todas las conexiones.
+  async function pedirTurnoPantalla() {
+    const mia = compartida;
+    const miTurno = turno;
+    if (!mia || !activa) return; // sin conexión con el servidor: se pide al volver a entrar
+    try {
+      await cliente.enviarEstadoPantalla(roomId, true);
+    } catch (error) {
+      // Si entretanto se detuvo o se cayó la conexión, este error ya no importa.
+      if (compartida !== mia || miTurno !== turno) return;
+      detenerPantalla();
+      interfaz.avisar(error instanceof Error ? error.message : mensajePantalla(error), "error");
+      return;
+    }
+    if (compartida !== mia || miTurno !== turno) return;
+    mia.aceptada = true;
+    conexiones.forEach(sincronizarPistas);
+    interfaz.compartir(mia.flujo);
+  }
+
+  async function compartirPantalla(flujo: MediaStream) {
+    const mia = { flujo, aceptada: false };
+    compartida = mia;
+    // Botón «Dejar de compartir» del navegador, o se cerró la ventana compartida.
+    flujo.getVideoTracks()[0]?.addEventListener("ended", () => {
+      if (compartida === mia) detenerPantalla();
+    });
+    await pedirTurnoPantalla();
+  }
+
+  // Suelta la pantalla, devuelve el turno y vuelve a enviar la cámara (o nada, si está apagada).
+  function detenerPantalla() {
+    if (!compartida) return;
+    compartida.flujo.getTracks().forEach((pista) => pista.stop());
+    compartida = null;
+    if (activa) {
+      cliente.enviarEstadoPantalla(roomId, false).catch(() => undefined);
+      conexiones.forEach(sincronizarPistas);
+    }
+    interfaz.compartir(null);
   }
 
   // ---------- Conexiones ----------
@@ -238,7 +304,7 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
     [...remotos.values()].some((r) => r.uid === uid && r.socketId !== socketId);
 
   function agregarPar(par: ParVideo, avisar: boolean) {
-    if (avisar && !otraPestanaDe(par.uid, par.socketId)) pantalla.avisar(`${par.username} entró a la videollamada`, "entra");
+    if (avisar && !otraPestanaDe(par.uid, par.socketId)) interfaz.avisar(`${par.username} entró a la videollamada`, "entra");
     const anterior = remotos.get(par.socketId);
     remotos.set(par.socketId, {
       ...par,
@@ -256,7 +322,8 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
     reintentos.delete(socketId);
     if (!remoto) return;
     remotos.delete(socketId);
-    if (!otraPestanaDe(remoto.uid, socketId)) pantalla.avisar(`${remoto.username} salió de la videollamada`, "sale");
+    if (remoto.pantalla) interfaz.avisar(`${remoto.username} dejó de presentar`, "pantalla");
+    if (!otraPestanaDe(remoto.uid, socketId)) interfaz.avisar(`${remoto.username} salió de la videollamada`, "sale");
     publicar();
   }
 
@@ -279,17 +346,22 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
     for (const par of entrada.pares) {
       agregarPar(par, false);
       crearConexion(par.socketId, true, 1);
+      if (par.pantalla) interfaz.avisar(`${par.username} está presentando su pantalla`, "pantalla");
     }
     publicar();
+    // Volví tras una caída y sigo compartiendo: allá se perdió mi turno y hay que pedirlo otra vez.
+    void pedirTurnoPantalla();
     return true;
   }
 
   // Cierra todo lo local. Con «avisarServidor» también emite «webrtc:salir» (no hace falta si la conexión con el
-  // servidor ya se cayó o la sala se eliminó: allá ya nos sacaron).
+  // servidor ya se cayó o la sala se eliminó: allá ya nos sacaron). La pantalla compartida se conserva, por si se
+  // vuelve a entrar; para soltarla está detenerPantalla.
   function terminar(avisarServidor: boolean) {
     if (avisarServidor && activa) cliente.salirVideollamada(roomId).catch(() => undefined);
     activa = false;
     turno += 1;
+    if (compartida) compartida.aceptada = false;
     temporizadores.forEach(clearTimeout);
     temporizadores.clear();
     [...conexiones.values()].forEach(destruir);
@@ -323,7 +395,7 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
       if (c) destruir(c);
       if (!remotos.has(de)) {
         // Normalmente «webrtc:par-entro» llega antes que su oferta; si no, se completa cuando llegue.
-        agregarPar({ socketId: de, uid: de, username: "Participante", avatar: 0, camara: false, microfono: false }, false);
+        agregarPar({ socketId: de, uid: de, username: "Participante", avatar: 0, camara: false, microfono: false, pantalla: false }, false);
       }
       crearConexion(de, false, gen).peer.signal(datos as SimplePeer.SignalData);
       publicar();
@@ -359,14 +431,27 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
       cambiar(socketId, { camara, microfono });
       publicar();
     }),
+    cliente.alEstadoPantalla(({ roomId: sala, socketId, compartiendo }) => {
+      const remoto = remotos.get(socketId); // mi propio eco tampoco está en «remotos»
+      if (sala !== roomId || !remoto || remoto.pantalla === compartiendo) return;
+      cambiar(socketId, { pantalla: compartiendo });
+      interfaz.avisar(`${remoto.username} ${compartiendo ? "empezó a" : "dejó de"} presentar`, "pantalla");
+      publicar();
+    }),
   ];
 
   return {
     entrar,
     terminar,
     alCambiarMedios,
+    compartirPantalla,
+    detenerPantalla,
+    avisar: interfaz.avisar,
     get activa() {
       return activa;
+    },
+    get compartiendo() {
+      return compartida !== null;
     },
     soltar() {
       quitarOyentes.forEach((quitar) => quitar());
@@ -379,13 +464,14 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
 export function useVideollamada(roomId: string, cliente: ClienteSala | null, medios: MediosLlamada) {
   const [estado, setEstado] = useState<EstadoVideollamada>("esperando");
   const [error, setError] = useState("");
-  const [intento, setIntento] = useState(0);
   const [remotos, setRemotos] = useState<ParRemoto[]>([]);
   const [avisos, setAvisos] = useState<AvisoPresencia[]>([]);
+  const [pantalla, setPantalla] = useState<MediaStream | null>(null); // la que comparto yo
   const mediosRef = useRef(medios);
   mediosRef.current = medios;
   const sesion = useRef<ReturnType<typeof crearSesion> | null>(null);
   const contadorAvisos = useRef(0);
+  const eligiendoPantalla = useRef(false); // el selector del navegador está abierto
 
   // Una sesión por sala y conexión. Al desmontar o cambiar: sale de la videollamada y cierra las conexiones.
   useEffect(() => {
@@ -397,6 +483,7 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
     const temporizadoresAvisos = new Set<ReturnType<typeof setTimeout>>();
     const actual = crearSesion(roomId, cliente, mediosRef, {
       publicar: setRemotos,
+      compartir: setPantalla,
       avisar: (texto, tipo) => {
         // Ids negativos: estos avisos se muestran junto a los de presencia (que usan positivos) sin repetir la key.
         const aviso = { id: -++contadorAvisos.current, texto, tipo };
@@ -413,6 +500,7 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
     const quitar = [
       // El anfitrión eliminó la sala: el servidor ya nos sacó de la videollamada.
       cliente.alSalaEliminada(() => {
+        actual.detenerPantalla();
         actual.terminar(false);
         setEstado("terminada");
       }),
@@ -432,7 +520,10 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
 
     // Cerrar la pestaña: se avisa al servidor y se cierran las conexiones de una vez.
     // Si el navegador la guarda y la vuelve a mostrar (botón Atrás), se entra otra vez.
-    const alCerrarPestana = () => actual.terminar(true);
+    const alCerrarPestana = () => {
+      actual.detenerPantalla();
+      actual.terminar(true);
+    };
     const alVolverPestana = (evento: PageTransitionEvent) => {
       if (evento.persisted) setEstado((anterior) => (anterior === "terminada" ? anterior : "esperando"));
     };
@@ -444,12 +535,13 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
       window.removeEventListener("pageshow", alVolverPestana);
       quitar.forEach((q) => q());
       actual.soltar();
+      actual.detenerPantalla();
       actual.terminar(true);
       temporizadoresAvisos.forEach(clearTimeout);
       setAvisos([]);
       if (sesion.current === actual) sesion.current = null;
     };
-  }, [roomId, cliente, intento]);
+  }, [roomId, cliente]);
 
   // Se entra cuando la persona ya resolvió los permisos (con cámara, solo micrófono o sin nada).
   const listos = permisosResueltos(medios.estado);
@@ -467,6 +559,7 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
       })
       .catch((e: unknown) => {
         if (sesion.current !== actual) return;
+        actual.detenerPantalla(); // fuera de la videollamada no hay a quién mostrársela
         setError(e instanceof Error ? e.message : "No pudimos entrar a la videollamada. Puedes seguir usando el chat.");
         setEstado((anterior) => (anterior === "entrando" ? "rechazada" : anterior));
       });
@@ -478,12 +571,38 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
   }, [medios.flujo, medios.camara, medios.microfono, estado]);
 
   // Rehace toda la videollamada: sirve cuando una conexión quedó en error después de sus reintentos.
-  const reconectar = useCallback(() => setIntento((n) => n + 1), []);
+  // Si estoy compartiendo la pantalla, se conserva: al volver a entrar se pide el turno otra vez.
+  const reconectar = useCallback(() => {
+    if (!sesion.current?.activa) return;
+    sesion.current.terminar(true);
+    setEstado("esperando");
+  }, []);
+
+  // Abre el selector del navegador y, si la persona elige algo, lo comparte (US-14).
+  const compartirPantalla = useCallback(async () => {
+    const actual = sesion.current;
+    if (!actual?.activa || actual.compartiendo || eligiendoPantalla.current) return;
+    eligiendoPantalla.current = true;
+    try {
+      const flujo = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      if (sesion.current !== actual) {
+        flujo.getTracks().forEach((pista) => pista.stop()); // salió de la sala con el selector abierto
+        return;
+      }
+      await actual.compartirPantalla(flujo);
+    } catch (e) {
+      if (!esCancelacion(e) && sesion.current === actual) actual.avisar(mensajePantalla(e), "error");
+    } finally {
+      eligiendoPantalla.current = false;
+    }
+  }, []);
+
+  const dejarPantalla = useCallback(() => sesion.current?.detenerPantalla(), []);
 
   const reintentar = useCallback(() => {
     setError("");
     setEstado((anterior) => (anterior === "rechazada" ? "esperando" : anterior));
   }, []);
 
-  return { estado, error, remotos, avisos, reintentar, reconectar };
+  return { estado, error, remotos, avisos, pantalla, compartirPantalla, dejarPantalla, reintentar, reconectar };
 }
