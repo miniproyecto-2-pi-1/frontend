@@ -122,6 +122,21 @@ export function useMediosPropios(salaId: string) {
     setEstado("omitido");
   }, [detener]);
 
+  // Salí de la sala sin cambiar de página (me sacaron): se apaga todo y, si vuelvo a entrar, se pregunta otra vez.
+  const reiniciar = useCallback(() => {
+    detener();
+    setEstado("preguntando");
+  }, [detener]);
+
+  // Silencia el micrófono si estaba encendido. Devuelve false si no había nada que silenciar.
+  const silenciar = useCallback((): boolean => {
+    const pista = flujoRef.current?.getAudioTracks()[0];
+    if (!pista?.enabled) return false;
+    pista.enabled = false;
+    setMicrofono(false);
+    return true;
+  }, []);
+
   // Vuelve a pedir un solo dispositivo y lo suma a lo que ya está encendido.
   const sumar = useCallback(
     async (restriccion: MediaStreamConstraints): Promise<boolean> => {
@@ -234,5 +249,5 @@ export function useMediosPropios(salaId: string) {
     [vigilar],
   );
 
-  return { dispositivoActual, cambiarDispositivo, estado, flujo, microfono, camara, error, pedir, omitir, detener, alternarMicrofono, alternarCamara };
+  return { reiniciar, silenciar, dispositivoActual, cambiarDispositivo, estado, flujo, microfono, camara, error, pedir, omitir, detener, alternarMicrofono, alternarCamara };
 }

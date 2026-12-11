@@ -3,7 +3,7 @@ import { useDesplegable } from "../hooks/useDesplegable";
 
 export interface AccionMenu {
   texto: string;
-  icono: "editar" | "eliminar";
+  icono: "editar" | "eliminar" | "espera";
   // Acción delicada (por ejemplo eliminar): se separa del resto y va en el color de error.
   peligro?: boolean;
   // Recibe el botón de tres puntos para que, al cerrar la ventana que abra la acción, el foco vuelva a él.
@@ -26,6 +26,12 @@ const ICONOS = {
     <>
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </>
+  ),
+  espera: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
     </>
   ),
   eliminar: (

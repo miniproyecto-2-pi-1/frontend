@@ -161,7 +161,23 @@ de los demás.
 | Pantalla completa | Botón de la casilla en grande | |
 | Elegir cámara y micrófono | Más opciones | El cambio se aplica sin cortar la videollamada |
 | Mensajes sin leer | Pestaña Chat | Cuenta los que llegan mientras miras Participantes |
+| Levantar la mano | Barra de controles o `Ctrl + Alt + H` | Todos ven el orden de llegada |
+| Reacciones | Más opciones | Se ven 4 segundos sobre tu casilla |
 | Atajos de teclado | `Ctrl + D` micrófono, `Ctrl + E` cámara (`⌘` en Mac) | También funcionan mientras se escribe en el chat |
+
+## Moderar la sala (solo el anfitrión)
+
+Desde Participantes, en las opciones de cada persona: apagar su micrófono, detener su pantalla, bajar su mano o sacarla
+de la sala. Desde el menú de la sala: activar la sala de espera, para decidir quién entra.
+
+- El servidor revisa que quien lo pide sea el anfitrión; esconder los botones es solo comodidad.
+- El anfitrión puede apagar un micrófono, pero **no encenderlo**. La persona recibe un aviso y puede volver a hablar.
+- Quien sale expulsado no puede volver ni recargando, ni leer el chat, hasta que el anfitrión pulse «Dejar volver».
+- Quien espera no ve nada de la sala, y su cámara y su micrófono no se piden hasta que lo acepten.
+
+Necesita las versiones de `backend-realtime` y `backend-api` con estos eventos. El contrato está en el README de
+`backend-realtime`, «Participar y moderar». En modo simulado, los ganchos están en `src/mocks/tiempoReal.ts`; entra a una
+sala tuya (`K7P2-91XQ`) para ser anfitrión.
 
 ## Despliegue en Vercel
 
@@ -204,7 +220,8 @@ Chrome no muestra el selector de pantalla en las pruebas: entrega una pantalla f
 compartir» del navegador se simulan en la prueba; con una pantalla real se revisan a mano.
 
 Eso está en `e2e/videollamada.spec.ts`. En `e2e/sala.spec.ts` se prueban las herramientas de la sala: quién habla,
-volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. Las ayudas comunes están en `e2e/ayudas.ts`.
+volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. En `e2e/moderacion.spec.ts`, las manos,
+las reacciones, las acciones del anfitrión, la expulsión y la sala de espera. Las ayudas comunes están en `e2e/ayudas.ts`.
 
 Al terminar elimina la sala de prueba.
 

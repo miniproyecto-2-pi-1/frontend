@@ -8,11 +8,13 @@ const TECLA = ES_MAC ? "⌘" : "Ctrl";
 export const ATAJOS = {
   microfono: { texto: `${TECLA} + D`, aria: ES_MAC ? "Meta+D" : "Control+D", accion: "Encender o apagar tu micrófono" },
   camara: { texto: `${TECLA} + E`, aria: ES_MAC ? "Meta+E" : "Control+E", accion: "Encender o apagar tu cámara" },
+  mano: { texto: ES_MAC ? "Ctrl + ⌘ + H" : "Ctrl + Alt + H", aria: ES_MAC ? "Control+Meta+H" : "Control+Alt+H", accion: "Levantar o bajar la mano" },
 };
 
 export type NombreAtajo = keyof typeof ATAJOS;
 
 function cual(evento: KeyboardEvent): NombreAtajo | null {
+  if (evento.code === "KeyH" && evento.ctrlKey && !evento.shiftKey && (ES_MAC ? evento.metaKey : evento.altKey)) return "mano";
   const conTecla = ES_MAC ? evento.metaKey && !evento.ctrlKey : evento.ctrlKey && !evento.metaKey;
   // Sin Alt: en Windows, AltGr llega como Ctrl + Alt, y AltGr + E escribe «€».
   if (!conTecla || evento.shiftKey || evento.altKey) return null;

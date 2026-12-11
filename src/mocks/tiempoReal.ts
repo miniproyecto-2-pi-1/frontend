@@ -1,7 +1,7 @@
-import type { ClienteSala, EstadoConexion, EstadoMediosRemoto, EstadoPantallaRemoto, SenalRecibida } from "../tiempoReal";
+import type { ClienteSala, EntradaSala, EstadoConexion, EstadoMediosRemoto, EstadoModeracion, EstadoPantallaRemoto, OrdenAnfitrion, Reaccion, SenalRecibida } from "../tiempoReal";
 import { MAXIMO_MENSAJE, type Mensaje, type ParVideo, type Persona } from "../tipos";
 import { crearParticipanteVideo, type ParticipanteVideo } from "./participanteVideo";
-import { existeSala, guardarMensaje } from "./salas";
+import { existeSala, guardarMensaje, soyAnfitrion } from "./salas";
 import { usuarioMock } from "./usuario";
 
 // Servidor de tiempo real SIMULADO en el navegador (VITE_USE_MOCKS=true). Hace lo mismo que backend-realtime:
@@ -16,6 +16,12 @@ import { usuarioMock } from "./usuario";
 //   salonMock.videollamadaLlena(true)   → la próxima entrada a la videollamada responde que está llena.
 //   salonMock.video("Ana", { camara: true, microfono: false }) → Ana entra a la videollamada o cambia su estado.
 //   salonMock.presenta("Ana") / salonMock.presenta("Ana", false) → Ana empieza o deja de compartir su pantalla.
+//   salonMock.mano("Ana") / salonMock.mano("Ana", false) → Ana levanta o baja la mano.
+//   salonMock.reacciona("Ana", "👏")    → Ana reacciona.
+//   salonMock.espera("Luis")            → Luis pide entrar (solo se ve si eres el anfitrión).
+//   salonMock.orden("silenciado")       → el anfitrión apagó tu micrófono («pantalla-detenida»: detuvo tu pantalla).
+//   salonMock.entrada("expulsado")      → te sacaron. También «espera», «rechazada» y «dentro».
+// Para llegar a una sala con sala de espera: localStorage.setItem("mockEntrada", "espera") (y removeItem para quitarlo).
 //
 // Videollamada: el simulador responde al contrato de backend-realtime. Las personas que llegan con «entra» están solo
 // en el chat; las que llegan con «video» o «presenta» se conectan de verdad por WebRTC desde esta misma pestaña y
@@ -41,6 +47,11 @@ interface GanchosMock {
   videollamadaLlena: (llena: boolean) => void;
   video: (username: string, estado?: { camara?: boolean; microfono?: boolean }) => Promise<void>;
   presenta: (username: string, compartiendo?: boolean) => Promise<void>;
+  mano: (username: string, levantada?: boolean) => void;
+  reacciona: (username: string, emoji: string) => void;
+  espera: (username: string) => void;
+  orden: (orden: OrdenAnfitrion) => void;
+  entrada: (entrada: EntradaSala) => void;
 }
 
 const MI_SOCKET = "mock-yo";
@@ -76,6 +87,29 @@ export function crearClienteMock(): ClienteSala {
   const estadoPantalla = new Set<(d: EstadoPantallaRemoto) => void>();
   let dentro = false; // yo estoy en la videollamada
   let comparto = false;
+  // Participar y moderar.
+  const entradas = new Set<(e: EntradaSala) => void>();
+  const oyentesManos = new Set<(uids: string[]) => void>();
+  const reacciones = new Set<(r: Reaccion) => void>();
+  const oyentesModeracion = new Set<(e: EstadoModeracion) => void>();
+  const ordenes = new Set<(o: OrdenAnfitrion) => void>();
+  let manos: string[] = [];
+  let moderacion: EstadoModeracion = { salaEspera: false, esperando: [], expulsados: [] };
+  const cambiarModeracion = (cambios: Partial<EstadoModeracion>) => {
+    moderacion = { ...moderacion, ...cambios };
+    if (soyAnfitrion(sala)) oyentesModeracion.forEach((oyente) => oyente(moderacion));
+  };
+  const cambiarMano = (uid: string, levantada: boolean) => {
+    manos = manos.filter((otro) => otro !== uid);
+    if (levantada) manos = [...manos, uid];
+    oyentesManos.forEach((oyente) => oyente(manos));
+  };
+  const suscribir =
+    <T,>(lista: Set<(valor: T) => void>) =>
+    (oyente: (valor: T) => void) => {
+      lista.add(oyente);
+      return () => void lista.delete(oyente);
+    };
 
   const cambiarEstado = (estado: EstadoConexion) => {
     ultimoEstado = estado;
@@ -126,6 +160,7 @@ export function crearClienteMock(): ClienteSala {
     },
     sale: (username) => {
       salirDeVideo(username);
+      cambiarMano(persona(username).uid, false);
       otras = otras.filter((p) => p.username !== username);
       avisarPresencia();
     },
@@ -156,6 +191,11 @@ export function crearClienteMock(): ClienteSala {
       actual.cambiar({ pantalla: compartiendo });
       if (dentro) estadoPantalla.forEach((oyente) => oyente({ roomId: sala, socketId: actual.par.socketId, compartiendo }));
     },
+    mano: (username, levantada = true) => cambiarMano(persona(username).uid, levantada),
+    reacciona: (username, emoji) => reacciones.forEach((oyente) => oyente({ uid: persona(username).uid, username, emoji })),
+    espera: (username) => cambiarModeracion({ esperando: [...moderacion.esperando, persona(username)] }),
+    orden: (orden) => ordenes.forEach((oyente) => oyente(orden)),
+    entrada: (entrada) => entradas.forEach((oyente) => oyente(entrada)),
   };
   window.salonMock = ganchos;
 
@@ -165,7 +205,10 @@ export function crearClienteMock(): ClienteSala {
       if (ultimoEstado === "sin-conexion") throw new Error("No hay conexión con la sala. Revisa tu internet e inténtalo de nuevo.");
       if (!existeSala(roomId)) throw new Error("Sala no encontrada. Revisa el ID.");
       sala = roomId.trim().toUpperCase();
+      if (localStorage.getItem("mockEntrada") === "espera") return "espera";
       avisarPresencia();
+      cambiarModeracion({});
+      return "dentro";
     },
     async enviar(roomId, texto) {
       await esperar(150);
@@ -201,6 +244,31 @@ export function crearClienteMock(): ClienteSala {
       return () => void estados.delete(oyente);
     },
     alReunida: () => () => undefined, // el simulador no se cae
+    async enviarAccion(_roomId, evento, datos) {
+      await esperar(100);
+      const { uid = "", levantada, emoji = "", activa, aceptar } = (datos ?? {}) as { uid?: string; levantada?: boolean; emoji?: string; activa?: boolean; aceptar?: boolean };
+      if (evento === "mano:estado") return cambiarMano(YO.uid, levantada === true);
+      if (evento === "reaccion") return reacciones.forEach((oyente) => oyente({ uid: YO.uid, username: YO.username, emoji }));
+      if (!soyAnfitrion(sala)) throw new Error("Solo el anfitrión puede hacer esto.");
+      const otra = [...otras, ...moderacion.esperando].find((p) => p.uid === uid);
+      if (evento === "anfitrion:sala-espera") return cambiarModeracion({ salaEspera: activa === true });
+      if (evento === "anfitrion:readmitir") return cambiarModeracion({ expulsados: moderacion.expulsados.filter((p) => p.uid !== uid) });
+      if (!otra) throw new Error("Esa persona ya no está en la sala.");
+      if (evento === "anfitrion:silenciar") return ganchos.video(otra.username, { microfono: false });
+      if (evento === "anfitrion:detener-pantalla") return ganchos.presenta(otra.username, false);
+      if (evento === "anfitrion:bajar-mano") return cambiarMano(uid, false);
+      if (evento === "anfitrion:admitir") {
+        if (aceptar) ganchos.entra(otra.username);
+        return cambiarModeracion({ esperando: moderacion.esperando.filter((p) => p.uid !== uid) });
+      }
+      ganchos.sale(otra.username);
+      cambiarModeracion({ expulsados: [...moderacion.expulsados, otra] });
+    },
+    alEntrada: suscribir(entradas),
+    alManos: suscribir(oyentesManos),
+    alReaccion: suscribir(reacciones),
+    alModeracion: suscribir(oyentesModeracion),
+    alOrdenAnfitrion: suscribir(ordenes),
     async entrarVideollamada(roomId) {
       await esperar(150);
       if (!sala || roomId.trim().toUpperCase() !== sala) throw new Error("Primero debes entrar a la sala.");

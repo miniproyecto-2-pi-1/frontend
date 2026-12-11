@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../Avatar";
-import { estadoPersona, type MediosPropios } from "./estadoPersona";
+import { estadoPersona, type EstadoPersona, type MediosPropios } from "./estadoPersona";
 import { IconoMedio } from "./IconosMedios";
 import { OpcionesPersona } from "./OpcionesPersona";
 import type { ParRemoto } from "../../hooks/useVideollamada";
@@ -31,6 +31,9 @@ export function ListaPersonas({
   enVideollamada = false,
   volumenes = {},
   alCambiarVolumen,
+  manos = [],
+  accionesDe,
+  encabezado,
 }: {
   personas: Persona[];
   miUid: string;
@@ -42,6 +45,10 @@ export function ListaPersonas({
   enVideollamada?: boolean;
   volumenes?: Record<string, number>; // por uid, de 0 a 1
   alCambiarVolumen?: (uid: string, volumen: number) => void;
+  manos?: string[]; // uids con la mano levantada, en orden de llegada
+  // Lo que el anfitrión puede hacer con esa persona; null si yo no soy el anfitrión.
+  accionesDe?: (persona: Persona, estado: EstadoPersona) => ReactNode;
+  encabezado?: ReactNode; // va arriba de la lista y se desplaza con ella
 }) {
   const rolDe = (uid: string): Rol => {
     if (anfitrionUid) return uid === anfitrionUid ? "Anfitrión" : "Invitado";
@@ -53,12 +60,33 @@ export function ListaPersonas({
   const idBusqueda = useId();
 
   const texto = busqueda.trim().toLowerCase();
+  // Primero tú, luego quienes tienen la mano levantada (en su orden) y después los demás.
+  const turno = (uid: string) => (uid === miUid ? -1 : manos.includes(uid) ? manos.indexOf(uid) : manos.length);
   const visibles = [...personas]
-    .sort((a, b) => Number(b.uid === miUid) - Number(a.uid === miUid))
+    .sort((a, b) => turno(a.uid) - turno(b.uid))
     .filter((p) => p.username.toLowerCase().includes(texto))
-    .map((p) => ({ ...p, estado: estadoPersona(p, { miUid, medios, remotos, enVideollamada }) }));
+    .map((p) => {
+      const estado = estadoPersona(p, { miUid, medios, remotos, enVideollamada });
+      return { ...p, estado, acciones: p.uid === miUid ? null : accionesDe?.(p, estado) };
+    });
 
-  const puedeAbrir = (p: (typeof visibles)[number]) => p.uid !== miUid && alCambiarVolumen !== undefined && p.estado.medios !== undefined;
+  // Muestra u oculta las opciones de una persona. Si quedan fuera de la vista (en celular la lista es baja), la lista
+  // baja hasta ellas. Se mueve solo la lista: scrollIntoView movería también el panel que la contiene.
+  const zona = useRef<HTMLDivElement>(null);
+  function alternarOpciones(uid: string, boton: HTMLElement) {
+    setAbierta(abierta === uid ? null : uid);
+    if (abierta === uid) return;
+    requestAnimationFrame(() => {
+      const opciones = document.getElementById(boton.getAttribute("aria-controls") ?? "")?.getBoundingClientRect();
+      const vista = zona.current?.getBoundingClientRect();
+      if (opciones && vista && opciones.bottom > vista.bottom) {
+        zona.current?.scrollBy({ top: Math.min(opciones.bottom - vista.bottom, opciones.top - vista.top) });
+      }
+    });
+  }
+
+  const puedeAbrir = (p: (typeof visibles)[number]) =>
+    p.uid !== miUid && (Boolean(p.acciones) || (alCambiarVolumen !== undefined && p.estado.medios !== undefined));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -81,9 +109,11 @@ export function ListaPersonas({
         />
       </div>
 
-      <h2 className="mb-1 mt-4 shrink-0 px-2 text-xs font-bold uppercase tracking-wider text-suave">En línea · {visibles.length}</h2>
+      <div ref={zona} className="barra-fina mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+      {encabezado}
+      <h2 className="mb-1 mt-1 px-2 text-xs font-bold uppercase tracking-wider text-suave">En línea · {visibles.length}</h2>
 
-      <ul aria-label="Personas en línea" className="barra-fina min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
+      <ul aria-label="Personas en línea" className="space-y-0.5">
         {visibles.map((p) => (
           <li key={p.uid}>
           <div className={`flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 ${p.uid === miUid ? "bg-sala-campo" : ""}`}>
@@ -110,6 +140,12 @@ export function ListaPersonas({
                 {p.estado.presentando ? "Presentando su pantalla" : p.estado.soloChat ? "Solo en el chat" : "En línea"}
               </span>
             </span>
+            {manos.includes(p.uid) && (
+              <span title="Mano levantada" className="shrink-0 rounded-md bg-[#fde68a] px-1.5 py-0.5 text-xs font-bold text-[#2b2833]">
+                <span aria-hidden="true">✋ {manos.indexOf(p.uid) + 1}</span>
+                <span className="sr-only">Mano levantada, turno {manos.indexOf(p.uid) + 1}.</span>
+              </span>
+            )}
             {p.estado.medios && (
               <span className="flex shrink-0 gap-1">
                 {p.estado.presentando && <Estado tipo="pantalla" texto="Presentando" className="bg-principal text-white" />}
@@ -132,7 +168,7 @@ export function ListaPersonas({
                 title={`Opciones de ${p.username}`}
                 aria-expanded={abierta === p.uid}
                 aria-controls={`${idBusqueda}-${p.uid}`}
-                onClick={() => setAbierta(abierta === p.uid ? null : p.uid)}
+                onClick={(e) => alternarOpciones(p.uid, e.currentTarget)}
                 className={`-ml-2 grid size-8 shrink-0 place-items-center rounded-lg text-enlace hover:bg-principal-suave ${abierta === p.uid ? "bg-principal-suave" : ""}`}
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
@@ -149,7 +185,9 @@ export function ListaPersonas({
                 nombre={p.username}
                 volumen={p.estado.medios ? (volumenes[p.uid] ?? 1) : null}
                 alCambiarVolumen={(volumen) => alCambiarVolumen?.(p.uid, volumen)}
-              />
+              >
+                {p.acciones}
+              </OpcionesPersona>
             </div>
           )}
           </li>
@@ -161,6 +199,7 @@ export function ListaPersonas({
           Nadie coincide con «{busqueda.trim()}».
         </p>
       )}
+      </div>
     </div>
   );
 }
