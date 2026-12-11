@@ -123,6 +123,16 @@ consola. Se conectan por WebRTC dentro de la misma pestaña y envían un dibujo:
 
 Para ver la llegada tardía, se llaman antes de responder la ventana de permisos.
 
+## Estados de cámara y micrófono (US-13)
+
+- Al silenciar, la pista se queda sin sonido; al apagar la cámara, se deja de enviar. Los demás lo saben por
+  `medios:estado` y ven el ícono tachado en la casilla y en la lista de participantes.
+- Quien llega tarde recibe el estado de cada persona en `webrtc:entrar`, así que lo ve antes de que conecte el video.
+- El lector de pantalla anuncia los cambios de los demás («Ana apagó su micrófono»), nunca los propios.
+- Quien está en la sala sin entrar a la videollamada aparece como «Solo en el chat», sin íconos.
+
+El estado se calcula en un solo lugar (`src/components/sala/estadoPersona.ts`) para el mosaico y la lista.
+
 ## Compartir pantalla (US-14)
 
 1. El navegador abre su selector (`getDisplayMedia`, sin audio). Si se cancela, no cambia nada.
@@ -164,11 +174,11 @@ de los demás.
 `npm run test:e2e` abre **tres navegadores** (Chrome con cámara y micrófono falsos), los hace ingresar con tres
 cuentas de prueba, crea una sala y comprueba:
 
-1. Los tres entran y cada uno ve dos videos remotos reproduciéndose.
+1. Los tres entran y cada uno ve dos videos remotos reproduciéndose, sin franjas y con la tercera casilla centrada.
 2. Quien entra con la cámara y el micrófono bloqueados ve los pasos para habilitarlos, sigue con el chat y aun así
    ve y oye a los otros dos.
 3. Al apagar la cámara los demás ven el avatar, y al encenderla otra vez el video.
-4. Al silenciar el micrófono los demás ven el estado.
+4. Al silenciar el micrófono los demás ven el estado, oyen el anuncio y deja de llegarles sonido (US-13).
 5. Quien sale desaparece para los otros dos.
 6. Al compartir la pantalla (US-14), los otros dos la ven completa, en primer lugar y con la etiqueta «Presentando».
 7. Apagar la cámara mientras se comparte no quita la pantalla; al detener se aplica el estado de la cámara.
