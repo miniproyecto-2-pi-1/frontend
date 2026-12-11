@@ -51,7 +51,7 @@ export function BotonPantalla({
         <span
           id={id}
           role="tooltip"
-          className={visible ? "absolute bottom-full left-1/2 z-30 mb-3 w-max max-w-52 -translate-x-1/2 rounded-lg bg-texto px-3 py-1.5 text-center text-xs font-semibold text-fondo shadow-lg" : "sr-only"}
+          className={visible ? "absolute bottom-full left-1/2 z-30 mb-3 w-max max-w-52 -translate-x-1/2 rounded-lg bg-texto px-3 py-1.5 text-center text-xs font-semibold text-fondo shadow-lg acostado:bottom-auto acostado:left-auto acostado:right-full acostado:top-1/2 acostado:mb-0 acostado:mr-3 acostado:-translate-y-1/2 acostado:translate-x-0" : "sr-only"}
         >
           {motivo}
         </span>
