@@ -2,8 +2,9 @@ import type SimplePeer from "simple-peer";
 import type { ParVideo } from "../tipos";
 
 // Participante SIMULADO de la videollamada (solo modo simulado): es el «otro navegador», pero dentro de esta misma
-// pestaña. Se conecta de verdad por WebRTC con simple-peer y envía un dibujo como cámara o como pantalla, para poder
-// ver los estados de la sala sin servidores ni otras personas.
+// pestaña. Se conecta de verdad por WebRTC con simple-peer y envía un dibujo como cámara y, si presenta, otro
+// como pantalla en un segundo stream (igual que useVideollamada). Así se ven los estados de la sala sin servidores ni
+// otras personas.
 
 const COLORES = ["#6d3fe0", "#0f766e", "#b45309", "#be185d", "#1d4ed8", "#4d7c0f"];
 
@@ -73,22 +74,36 @@ export function crearParticipanteVideo(
   const flujo = new MediaStream();
   let peer: SimplePeer.Instance | null = null;
   let genActual = 1;
-  let clave: MediaStreamTrack | null = null; // última pista puesta en la conexión
-  let enviada: MediaStreamTrack | null = null;
-  let tipoEnviado = "";
+  let clave: MediaStreamTrack | null = null; // última pista de cámara puesta en la conexión
+  let camara: MediaStreamTrack | null = null;
+  let pantalla: MediaStream | null = null;
+  let pantallaEnviada: MediaStream | null = null; // la que ya está en la conexión
 
-  // Igual que en useVideollamada: si ya hay pista se reemplaza; si no, se agrega.
+  // Igual que en useVideollamada: la cámara se agrega una vez y luego se reemplaza; la pantalla va en su propio stream.
   function sincronizar() {
-    const tipo = par.pantalla ? "pantalla" : par.camara ? "camara" : "";
-    if (tipo !== tipoEnviado) {
-      enviada?.stop();
-      enviada = tipo === "pantalla" ? pistaPantalla(par) : tipo === "camara" ? pistaCamara(par) : null;
-      tipoEnviado = tipo;
+    if (par.camara !== (camara !== null)) {
+      camara?.stop();
+      camara = par.camara ? pistaCamara(par) : null;
+      if (peer && clave) peer.replaceTrack(clave, camara as MediaStreamTrack, flujo);
+      if (clave && camara) clave = camara;
     }
-    if (!peer || enviada === clave) return;
-    if (clave) peer.replaceTrack(clave, enviada as MediaStreamTrack, flujo);
-    else if (enviada) peer.addTrack(enviada, flujo);
-    if (enviada) clave = enviada;
+    if (peer && !clave && camara) {
+      peer.addTrack(camara, flujo);
+      clave = camara;
+    }
+    if (par.pantalla !== (pantalla !== null)) {
+      pantalla?.getTracks().forEach((pista) => pista.stop());
+      pantalla = par.pantalla ? new MediaStream([pistaPantalla(par)]) : null;
+    }
+    if (!peer || pantalla === pantallaEnviada) return;
+    if (pantallaEnviada) peer.removeStream(pantallaEnviada);
+    if (pantalla) peer.addStream(pantalla);
+    pantallaEnviada = pantalla;
+    anunciarPantalla();
+  }
+
+  function anunciarPantalla() {
+    if (peer?.connected && pantallaEnviada) peer.send(JSON.stringify({ tipo: "pantalla", streamId: pantallaEnviada.id }));
   }
 
   function desconectar() {
@@ -97,6 +112,7 @@ export function crearParticipanteVideo(
     peer?.destroy();
     peer = null;
     clave = null;
+    pantallaEnviada = null;
   }
 
   function conectar(iniciador: boolean, gen = 1) {
@@ -105,6 +121,7 @@ export function crearParticipanteVideo(
     const nuevo = new Peer({ initiator: iniciador, trickle: true, config: { iceServers: [] } });
     peer = nuevo;
     nuevo.on("signal", (datos) => enviarSenal({ ...datos, gen }));
+    nuevo.on("connect", anunciarPantalla);
     nuevo.on("error", () => undefined);
     sincronizar();
   }
@@ -128,7 +145,8 @@ export function crearParticipanteVideo(
     desconectar,
     salir() {
       desconectar();
-      enviada?.stop();
+      camara?.stop();
+      pantalla?.getTracks().forEach((pista) => pista.stop());
     },
   };
 }
