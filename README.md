@@ -151,6 +151,18 @@ turno otra vez.
 **celular** no permiten compartir la pantalla: ahí el botón queda deshabilitado y lo explica, pero sí se ve la pantalla
 de los demás.
 
+## Herramientas de la sala
+
+| Herramienta | Dónde | Notas |
+| --- | --- | --- |
+| Volumen de una persona | Participantes → opciones de esa persona | Solo para ti. En iPhone solo funciona silenciar |
+| Quién habla | Borde morado y barras en la casilla | El sonido se mide en tu navegador; no se graba ni se envía |
+| Fijar a alguien en grande | Botón de la casilla | Solo para ti; gana sobre la pantalla compartida |
+| Pantalla completa | Botón de la casilla en grande | |
+| Elegir cámara y micrófono | Más opciones | El cambio se aplica sin cortar la videollamada |
+| Mensajes sin leer | Pestaña Chat | Cuenta los que llegan mientras miras Participantes |
+| Atajos de teclado | `Ctrl + D` micrófono, `Ctrl + E` cámara (`⌘` en Mac) | También funcionan mientras se escribe en el chat |
+
 ## Despliegue en Vercel
 
 1. Importar este repositorio en Vercel (framework: Vite).
@@ -190,6 +202,9 @@ cuentas de prueba, crea una sala y comprueba:
 
 Chrome no muestra el selector de pantalla en las pruebas: entrega una pantalla falsa. Cancelarlo y el botón «Dejar de
 compartir» del navegador se simulan en la prueba; con una pantalla real se revisan a mano.
+
+Eso está en `e2e/videollamada.spec.ts`. En `e2e/sala.spec.ts` se prueban las herramientas de la sala: quién habla,
+volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. Las ayudas comunes están en `e2e/ayudas.ts`.
 
 Al terminar elimina la sala de prueba.
 
