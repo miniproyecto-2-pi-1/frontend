@@ -7,25 +7,32 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { AvisoSalaEliminada } from "../components/sala/AvisoSalaEliminada";
 import { AvisosSala } from "../components/sala/AvisosSala";
 import { BotonPantalla } from "../components/sala/BotonPantalla";
+import { EstadoEntrada } from "../components/sala/EstadoEntrada";
 import { ListaPersonas } from "../components/sala/ListaPersonas";
 import { MenuMas } from "../components/sala/MenuMas";
 import { ModalAtajos } from "../components/sala/ModalAtajos";
 import { ModalDispositivos } from "../components/sala/ModalDispositivos";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
+import { ModalExpulsar } from "../components/sala/ModalExpulsar";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { VentanaPedirPermiso, VentanaPermisoDenegado } from "../components/sala/PermisosMedios";
 import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
+import { BotonesEntrada, PanelModeracion } from "../components/sala/PanelModeracion";
 import { PanelChat } from "../components/sala/PanelChat";
 import { SonidoRemoto } from "../components/sala/SonidoRemoto";
 import { ATAJOS, useAtajos } from "../hooks/useAtajos";
 import { useHistorialSala } from "../hooks/useHistorialSala";
 import { useMediosPropios } from "../hooks/useMediosPropios";
 import { useMensajesSala } from "../hooks/useMensajesSala";
+import { REACCIONES, useParticipacion } from "../hooks/useParticipacion";
 import { useSalaPersonas } from "../hooks/useSalaPersonas";
 import { useSalaTiempoReal } from "../hooks/useSalaTiempoReal";
 import { useTitulo } from "../hooks/useTitulo";
 import { useVideollamada } from "../hooks/useVideollamada";
+import type { EstadoPersona } from "../components/sala/estadoPersona";
+import type { Persona } from "../tipos";
 import { useSesion } from "../sesion/SesionContext";
+import type { OrdenAnfitrion } from "../tiempoReal";
 import type { SalaPropia } from "./MisSalas";
 
 // Confirmación que se ve en Mis salas al salir (como en el prototipo).
@@ -33,6 +40,15 @@ const AVISO_SALIDA = "Saliste de la sala. Tu cámara y tu micrófono se apagaron
 
 const RUTA_SONIDO = "M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14";
 const RUTA_SIN_SONIDO = "M11 5 6 9H3v6h3l5 4ZM16 9l5 6M21 9l-5 6";
+
+// Cuando desaparece lo que tenía el foco, pasa al botón del micrófono para no volver al principio de la página.
+// (La barra se pinta dos veces: se toma la que se ve.)
+function enfocarMicrofono() {
+  const botones = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-control="microfono"]'));
+  botones.find((boton) => boton.offsetParent !== null)?.focus();
+}
+
+const CLASE_ACCION = "min-h-9 rounded-lg bg-sala-tarjeta px-3 text-left text-sm font-bold text-enlace ring-1 ring-borde hover:bg-principal-suave";
 
 export function Sala() {
   const { id = "" } = useParams();
@@ -103,6 +119,37 @@ export function Sala() {
     !usuario || conectadas.some((p) => p.uid === miUid)
       ? conectadas
       : [{ uid: usuario.uid, username: usuario.username, avatar: usuario.avatar }, ...conectadas];
+
+  // Manos, reacciones y moderación. «moderacion» solo le llega al anfitrión.
+  const participacion = useParticipacion(tiempoReal.cliente, sala?.id ?? "", personas, miUid);
+  const { moderacion, manos } = participacion;
+  const manoLevantada = manos.includes(miUid);
+  const alternarMano = () => void participacion.enviar("mano:estado", { levantada: !manoLevantada });
+  const [porExpulsar, setPorExpulsar] = useState<Persona | null>(null);
+
+  // El anfitrión apagó mi micrófono o detuvo mi pantalla. Se usa siempre la última versión de estas funciones.
+  const alRecibirOrden = useRef<(orden: OrdenAnfitrion) => void>(() => undefined);
+  alRecibirOrden.current = (orden) => {
+    if (orden === "silenciado") {
+      if (medios.silenciar()) participacion.avisar("El anfitrión apagó tu micrófono. Puedes volver a encenderlo.", "anfitrion");
+    } else {
+      videollamada.dejarPantalla();
+      participacion.avisar("El anfitrión detuvo tu pantalla compartida.", "anfitrion");
+    }
+  };
+  useEffect(() => tiempoReal.cliente?.alOrdenAnfitrion((orden) => alRecibirOrden.current(orden)), [tiempoReal.cliente]);
+
+  // Fuera de la sala (en espera, sin aceptar o expulsado) no queda nada encendido ni ninguna ventana abierta.
+  const fuera = tiempoReal.entrada !== null && tiempoReal.entrada !== "dentro";
+  useEffect(() => {
+    if (!fuera) return;
+    medios.reiniciar();
+    setVentana(null);
+  }, [fuera]);
+
+  async function responderEntrada(uid: string, aceptar: boolean) {
+    if (await participacion.enviar("anfitrion:admitir", { uid, aceptar })) enfocarMicrofono();
+  }
 
   // Cambios que hace el anfitrión con la sala abierta: nuevo nombre o eliminación (US-07).
   useEffect(() => {
@@ -269,7 +316,7 @@ export function Sala() {
   }, [tiempoReal.cliente, miUid]);
 
   const [ventana, setVentana] = useState<"dispositivos" | "atajos" | null>(null);
-  useAtajos(tiempoReal.unida, { microfono: () => void pulsarMicrofono(), camara: () => void pulsarCamara() });
+  useAtajos(tiempoReal.unida, { microfono: () => void pulsarMicrofono(), camara: () => void pulsarCamara(), mano: alternarMano });
 
   // Los mensajes del cuadro de video se pueden cerrar. Vuelven si la situación cambia: otro estado de los permisos,
   // o quedarte otra vez a solas después de haber tenido compañía.
@@ -281,7 +328,7 @@ export function Sala() {
   const mostrarPermisos = sinMedios && !permisosCerrado;
   const mostrarInvitacion = personas.length === 1 && !invitacionCerrada;
 
-  // La X de un mensaje: al desaparecer, el foco pasa al botón del micrófono para no volver al principio de la página.
+  // La X de un mensaje.
   const botonCerrar = (texto: string, alCerrar: () => void) => (
     <button
       type="button"
@@ -289,8 +336,7 @@ export function Sala() {
       title={texto}
       onClick={() => {
         alCerrar();
-        const botones = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-control="microfono"]'));
-        botones.find((boton) => boton.offsetParent !== null)?.focus();
+        enfocarMicrofono();
       }}
       className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10"
     >
@@ -299,6 +345,42 @@ export function Sala() {
       </svg>
     </button>
   );
+
+  // Lo que el anfitrión puede hacer con otra persona, en la lista de participantes. El servidor vuelve a revisar el permiso.
+  const accionesDe = (persona: Persona, estado: EstadoPersona) => {
+    if (!moderacion) return null;
+    const { uid, username } = persona;
+    return (
+      <div className="flex flex-wrap gap-2">
+        {estado.medios?.microfono && (
+          <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:silenciar", { uid })}>
+            Apagar su micrófono
+          </button>
+        )}
+        {estado.presentando && (
+          <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:detener-pantalla", { uid })}>
+            Detener su pantalla
+          </button>
+        )}
+        {manos.includes(uid) && (
+          <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:bajar-mano", { uid })}>
+            Bajar su mano
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={`Sacar a ${username} de la sala`}
+          className={`${CLASE_ACCION} text-error`}
+          onClick={(e) => {
+            iniciadorRef.current = e.currentTarget;
+            setPorExpulsar(persona);
+          }}
+        >
+          Sacar de la sala
+        </button>
+      </div>
+    );
+  };
 
   const barraControles = (
     <div
@@ -349,6 +431,17 @@ export function Sala() {
       >
         {icono(<path d={comparto ? "M3 5h18v11H3ZM8 20h8M12 16v4M9.5 8l5 5M14.5 8l-5 5" : "M3 5h18v11H3ZM8 20h8M12 16v4M12 13V8M9.5 10.5 12 8l2.5 2.5"} />)}
       </BotonPantalla>
+      <button
+        type="button"
+        onClick={alternarMano}
+        aria-pressed={manoLevantada}
+        aria-label="Levantar la mano"
+        aria-keyshortcuts={ATAJOS.mano.aria}
+        title={`${manoLevantada ? "Bajar la mano" : "Levantar la mano"} (${ATAJOS.mano.texto})`}
+        className={`${claseBoton} ${manoLevantada ? "bg-[#fde68a] text-[#2b2833]" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
+      >
+        {icono(<path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11M15 10V4.5a1.5 1.5 0 0 0-3 0V10M12 10V5.5a1.5 1.5 0 0 0-3 0V13l-2.2-2.2a1.6 1.6 0 0 0-2.3 2.2l4.3 5.6A6 6 0 0 0 18 15v-4" />)}
+      </button>
       <MenuMas
         className={claseBoton}
         alerta={silenciado}
@@ -377,7 +470,23 @@ export function Sala() {
             },
           },
         ]}
-      />
+      >
+        {/* No cierra el menú: se puede reaccionar varias veces seguidas. */}
+        <div role="group" aria-label="Reacciones" className="mb-1 flex justify-between border-b border-borde pb-1.5">
+          {REACCIONES.map(({ emoji, nombre }) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={`Reaccionar: ${nombre}`}
+              title={nombre}
+              onClick={() => void participacion.enviar("reaccion", { emoji })}
+              className="grid size-10 place-items-center rounded-xl text-2xl hover:bg-sala-campo"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      </MenuMas>
       <span aria-hidden="true" className="h-7 w-px bg-borde" />
       {/* En celular no cabe: está en «Más opciones». */}
       <button
@@ -420,6 +529,21 @@ export function Sala() {
                 <MenuAcciones
                   etiqueta={`Más acciones de la sala ${sala.nombre}`}
                   acciones={[
+                    ...(moderacion
+                      ? [
+                          {
+                            texto: moderacion.salaEspera ? "Quitar sala de espera" : "Activar sala de espera",
+                            icono: "espera" as const,
+                            alElegir: async (boton: HTMLButtonElement | null) => {
+                              boton?.focus();
+                              const activa = !moderacion.salaEspera;
+                              if (await participacion.enviar("anfitrion:sala-espera", { activa })) {
+                                avisar(activa ? "Sala de espera activada: tú aceptas quién entra" : "Sala de espera desactivada");
+                              }
+                            },
+                          },
+                        ]
+                      : []),
                     {
                       texto: "Editar sala",
                       icono: "editar",
@@ -442,7 +566,7 @@ export function Sala() {
               )}
             </div>
 
-            <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.unida} />
+            <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.entrada !== null} />
 
             <span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
               <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
@@ -507,6 +631,8 @@ export function Sala() {
               </button>
             </div>,
           )
+        ) : tiempoReal.entrada !== null && tiempoReal.entrada !== "dentro" ? (
+          centro(<EstadoEntrada estado={tiempoReal.entrada} sala={sala.nombre} alReintentar={tiempoReal.reintentar} />)
         ) : !tiempoReal.unida ? (
           centro(
             <p role="status" className="tarjeta w-full max-w-md">
@@ -530,8 +656,8 @@ export function Sala() {
                 className={`relative flex min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 ${
                   personas.length > 4 || (hayDestacada && personas.length > 1)
                     ? "h-[52dvh] min-h-[16rem] max-h-[56dvh]"
-                    : // con un mensaje dentro del cuadro (permisos o sala vacía) el celular necesita más alto
-                      mostrarPermisos || mostrarInvitacion
+                    : // con un mensaje dentro del cuadro (permisos, sala vacía o alguien que espera) el celular necesita más alto
+                      mostrarPermisos || mostrarInvitacion || (moderacion?.esperando.length ?? 0) > 0
                       ? "h-[48dvh] min-h-[17rem] max-h-[52dvh]"
                       : "h-[34dvh] min-h-[9rem] max-h-[42dvh]"
                 }`}
@@ -561,6 +687,16 @@ export function Sala() {
                       {botonCerrar("Cerrar el aviso de cámara y micrófono", () => setPermisosCerrado(true))}
                     </div>
                   )}
+                  {/* Alguien espera entrar (solo el anfitrión). Se anuncia desde AvisosSala; la lista completa está en Participantes. */}
+                  {moderacion && moderacion.esperando.length > 0 && (
+                    <div className="mb-2 flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1.5 rounded-2xl bg-principal-suave px-3 py-2 text-sm">
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        <b>{moderacion.esperando[0].username}</b> quiere entrar
+                        {moderacion.esperando.length > 1 && ` · y ${moderacion.esperando.length - 1} más`}
+                      </span>
+                      <BotonesEntrada persona={moderacion.esperando[0]} alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)} />
+                    </div>
+                  )}
                   {hayPantalla && (
                     <p className="mb-1.5 shrink-0 truncate px-1 text-center text-xs font-semibold text-enlace sm:text-sm">
                       {comparto ? "Estás presentando tu pantalla" : `${nombrePresentador} está presentando su pantalla`}
@@ -568,7 +704,7 @@ export function Sala() {
                   )}
                   <AvisosSala
                     // Las entradas y salidas ya las avisa la presencia de la sala.
-                    avisos={[...avisos, ...videollamada.avisos.filter((a) => a.tipo !== "entra" && a.tipo !== "sale")]}
+                    avisos={[...avisos, ...participacion.avisos, ...videollamada.avisos.filter((a) => a.tipo !== "entra" && a.tipo !== "sale")]}
                     errores={videollamada.remotos
                       .filter((r) => r.conexion === "error")
                       .map((r) => `No pudimos conectar el video con ${r.username}. Revisa tu internet.`)}
@@ -583,6 +719,8 @@ export function Sala() {
                     fijado={fijado}
                     alFijar={setFijado}
                     volumenes={volumenes}
+                    manos={manos}
+                    reacciones={participacion.reacciones}
                   />
                   {/* Estado vacío (US-09): solo estás tú. */}
                   {mostrarInvitacion && (
@@ -687,6 +825,17 @@ export function Sala() {
                       }`}
                     >
                       <ListaPersonas
+                        encabezado={
+                          moderacion && (
+                            <PanelModeracion
+                              moderacion={moderacion}
+                              alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)}
+                              alReadmitir={(uid) => void participacion.enviar("anfitrion:readmitir", { uid }).then((pudo) => pudo && enfocarMicrofono())}
+                            />
+                          )
+                        }
+                        manos={manos}
+                        accionesDe={accionesDe}
                         personas={personas}
                         miUid={miUid}
                         anfitrionUid={sala?.esAdministrador === true ? miUid : sala?.anfitrionUid}
@@ -734,6 +883,14 @@ export function Sala() {
             <AvisoSalaEliminada nombre={sala.nombre} alIrAMisSalas={() => navegar("/salas", { replace: true })} />
           )}
 
+          {porExpulsar && (
+            <ModalExpulsar
+              nombre={porExpulsar.username}
+              iniciadorRef={iniciadorRef}
+              alCerrar={() => setPorExpulsar(null)}
+              alConfirmar={() => participacion.enviar("anfitrion:expulsar", { uid: porExpulsar.uid })}
+            />
+          )}
           {ventana === "dispositivos" && <ModalDispositivos medios={medios} iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
           {ventana === "atajos" && <ModalAtajos iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
 

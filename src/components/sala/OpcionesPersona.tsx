@@ -20,7 +20,7 @@ export function OpcionesPersona({
         <div>
           <div className="flex items-center justify-between gap-2">
             <label htmlFor={id} className="font-semibold">
-              Volumen <span className="font-normal text-suave">(solo para ti)</span>
+              Volumen de {nombre} <span className="font-normal text-suave">(solo para ti)</span>
             </label>
             <button
               type="button"

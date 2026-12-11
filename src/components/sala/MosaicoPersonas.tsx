@@ -3,6 +3,7 @@ import { Avatar } from "../Avatar";
 import { estadoPersona, pestanaVisible, type MediosPropios } from "./estadoPersona";
 import { IconoMedio } from "./IconosMedios";
 import { IndicadorVoz } from "./IndicadorVoz";
+import type { ReaccionVisible } from "../../hooks/useParticipacion";
 import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
 
@@ -146,6 +147,8 @@ export function MosaicoPersonas({
   fijado = null,
   alFijar,
   volumenes = {},
+  manos = [],
+  reacciones = [],
 }: {
   personas: Persona[];
   miUid: string;
@@ -157,6 +160,8 @@ export function MosaicoPersonas({
   fijado?: string | null; // uid de la persona que elegí ver en grande
   alFijar?: (uid: string | null) => void;
   volumenes?: Record<string, number>; // para recordar a quién silencié solo para mí
+  manos?: string[]; // uids con la mano levantada, en orden de llegada
+  reacciones?: ReaccionVisible[];
 }) {
   // Si yo no presento, puede ser otra pestaña mía: también está en «remotos».
   const uidPresenta = medios?.pantalla ? miUid : remotos.find((r) => r.pantalla)?.uid;
@@ -216,6 +221,8 @@ export function MosaicoPersonas({
     // Si alguien está solo en el chat (o la videollamada no está disponible) no se inventa nada.
     const { medios: estado, soloChat } = estadoPersona(persona, { miUid, medios, remotos, enVideollamada });
     const nombre = `${persona.username}${esYo ? " (tú)" : ""}`;
+    const turnoMano = manos.indexOf(persona.uid) + 1; // 0 si no la tiene levantada
+    const reaccion = reacciones.find((r) => r.uid === persona.uid);
     const silenciadaParaMi = !esYo && volumenes[persona.uid] === 0;
     const medidos = estado ? detalleMedios(estado.camara, estado.microfono) : soloChat ? ["solo en el chat"] : [];
     const detalle = silenciadaParaMi ? [...medidos, "silenciado para ti"] : medidos;
@@ -227,6 +234,7 @@ export function MosaicoPersonas({
       estado ? `cámara ${estado.camara ? "encendida" : "apagada"}` : soloChat && "no está en la videollamada",
       estado && `micrófono ${estado.microfono ? "encendido" : "apagado"}`,
       silenciadaParaMi && "silenciado para ti",
+      turnoMano > 0 && `mano levantada, turno ${turnoMano}`,
       problema,
     ]
       .filter(Boolean)
@@ -262,6 +270,23 @@ export function MosaicoPersonas({
           <Video flujo={flujoRemoto} clase={CLASE_REMOTO} />
         ) : (
           <Avatar nombre={persona.username} color={persona.avatar} className={enCuadricula >= 5 ? "size-10 text-sm lg:size-14 lg:text-xl" : "size-14 text-xl sm:size-16 sm:text-2xl"} />
+        )}
+
+        {/* La reacción sube y se desvanece; el lector de pantalla la anuncia desde AvisosSala. */}
+        {reaccion && (
+          <span key={reaccion.id} aria-hidden="true" className="reaccion pointer-events-none absolute inset-x-0 bottom-10 z-[2] text-center text-4xl sm:bottom-14 sm:text-5xl">
+            {reaccion.emoji}
+          </span>
+        )}
+
+        {turnoMano > 0 && (
+          <span
+            aria-hidden="true"
+            title="Mano levantada"
+            className={`absolute left-2 z-[1] flex items-center gap-1 rounded-md bg-[#fde68a] px-1.5 py-0.5 text-sm font-bold text-[#2b2833] sm:left-3 ${presentando || problema ? "top-10 sm:top-12" : "top-2 sm:top-3"}`}
+          >
+            ✋ {turnoMano}
+          </span>
         )}
 
         {presentando && (

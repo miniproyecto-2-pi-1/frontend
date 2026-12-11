@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { conectarTiempoReal, ERROR_GENERAL, type ClienteSala, type EstadoConexion } from "../tiempoReal";
+import { conectarTiempoReal, ERROR_GENERAL, type ClienteSala, type EntradaSala, type EstadoConexion } from "../tiempoReal";
 
 export interface SalaTiempoReal {
   // Conexión con el servidor de tiempo real; null mientras se abre.
   cliente: ClienteSala | null;
   estado: EstadoConexion;
+  // En qué quedó la entrada a la sala: adentro, esperando, sin aceptar o expulsado. null mientras no se sabe.
+  entrada: EntradaSala | null;
   // true cuando el servidor ya aceptó la entrada a la sala.
   unida: boolean;
   // Mensaje listo para mostrar si no se pudo entrar a la sala (por ejemplo, «Sala no encontrada»).
@@ -17,7 +19,7 @@ export interface SalaTiempoReal {
 export function useSalaTiempoReal(roomId: string, habilitado: boolean): SalaTiempoReal {
   const [cliente, setCliente] = useState<ClienteSala | null>(null);
   const [estado, setEstado] = useState<EstadoConexion>("conectando");
-  const [unida, setUnida] = useState(false);
+  const [entrada, setEntrada] = useState<EntradaSala | null>(null);
   const [errorUnirse, setErrorUnirse] = useState("");
   const [intento, setIntento] = useState(0);
 
@@ -26,9 +28,9 @@ export function useSalaTiempoReal(roomId: string, habilitado: boolean): SalaTiem
 
     let cancelado = false;
     let abierto: ClienteSala | null = null;
-    let quitarEstado: (() => void) | null = null;
+    const quitar: (() => void)[] = [];
 
-    setUnida(false);
+    setEntrada(null);
     setErrorUnirse("");
     setEstado("conectando");
 
@@ -39,11 +41,11 @@ export function useSalaTiempoReal(roomId: string, habilitado: boolean): SalaTiem
       }
       abierto = nuevo;
       setCliente(nuevo);
-      quitarEstado = nuevo.alEstado(setEstado);
+      quitar.push(nuevo.alEstado(setEstado), nuevo.alEntrada(setEntrada));
       try {
         // unirse espera a que el socket conecte antes de enviar el evento.
-        await nuevo.unirse(roomId);
-        if (!cancelado) setUnida(true);
+        const resultado = await nuevo.unirse(roomId);
+        if (!cancelado) setEntrada(resultado);
       } catch (error) {
         if (!cancelado) setErrorUnirse(error instanceof Error ? error.message : ERROR_GENERAL);
       }
@@ -51,7 +53,7 @@ export function useSalaTiempoReal(roomId: string, habilitado: boolean): SalaTiem
 
     return () => {
       cancelado = true;
-      quitarEstado?.();
+      quitar.forEach((q) => q());
       if (abierto) {
         abierto.salir(roomId);
         abierto.cerrar();
@@ -62,5 +64,5 @@ export function useSalaTiempoReal(roomId: string, habilitado: boolean): SalaTiem
 
   const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
-  return { cliente, estado, unida, errorUnirse, reintentar };
+  return { cliente, estado, entrada, unida: entrada === "dentro", errorUnirse, reintentar };
 }

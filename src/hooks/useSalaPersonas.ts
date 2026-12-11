@@ -5,7 +5,7 @@ import type { Persona } from "../tipos";
 export interface AvisoPresencia {
   id: number;
   texto: string;
-  tipo: "entra" | "sale" | "pantalla" | "medios" | "error";
+  tipo: "entra" | "sale" | "pantalla" | "medios" | "mano" | "anfitrion" | "error";
 }
 
 const DURACION_AVISO_MS = 5000;
