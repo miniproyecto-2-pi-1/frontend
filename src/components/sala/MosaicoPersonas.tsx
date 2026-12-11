@@ -3,6 +3,7 @@ import { Avatar } from "../Avatar";
 import { estadoPersona, pestanaVisible, type MediosPropios } from "./estadoPersona";
 import { IconoMedio } from "./IconosMedios";
 import { IndicadorVoz } from "./IndicadorVoz";
+import type { ReaccionVisible } from "../../hooks/useParticipacion";
 import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
 
@@ -33,14 +34,52 @@ function Indicador({ children, texto, className }: { children: ReactNode; texto:
   );
 }
 
+// Botones sobre una casilla (fijar y pantalla completa), abajo a la derecha.
+function BotonCasilla({ texto, activo, ruta, alPulsar }: { texto: string; activo: boolean; ruta: string; alPulsar: (boton: HTMLButtonElement) => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={texto}
+      aria-pressed={activo}
+      title={texto}
+      onClick={(e) => alPulsar(e.currentTarget)}
+      className={`grid size-7 place-items-center rounded-md border border-white/10 text-white hover:bg-principal ${activo ? "bg-principal" : "bg-[#201b34]/90"}`}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={ruta} />
+      </svg>
+    </button>
+  );
+}
+
+// iPhone solo permite la pantalla completa en el propio <video>.
+type VideoIphone = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+const PUEDE_PANTALLA_COMPLETA = document.fullscreenEnabled || "webkitEnterFullscreen" in HTMLVideoElement.prototype;
+
+function alternarPantallaCompleta(casilla: HTMLElement | null) {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  else if (document.fullscreenEnabled) void casilla?.requestFullscreen().catch(() => undefined);
+  else (casilla?.querySelector("video") as VideoIphone | null)?.webkitEnterFullscreen?.();
+}
+
+function useEnPantallaCompleta() {
+  const [activa, setActiva] = useState(false);
+  useEffect(() => {
+    const alCambiar = () => setActiva(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", alCambiar);
+    return () => document.removeEventListener("fullscreenchange", alCambiar);
+  }, []);
+  return activa;
+}
+
 const CLASE_NOMBRE =
-  "absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] rounded-md border border-white/10 bg-[#201b34]/90 px-2 py-1 text-xs font-semibold text-white sm:bottom-3 sm:left-3 sm:px-3 sm:text-sm";
+  "absolute bottom-2 left-2 flex rounded-md border border-white/10 bg-[#201b34]/90 px-2 py-1 text-xs font-semibold text-white sm:bottom-3 sm:left-3 sm:px-3 sm:text-sm";
 
 // Personas por página: 9 en computador (3 × 3) y 6 en pantallas angostas (2 × 3).
 const ANCHA = "(min-width: 1024px)";
 const POR_PAGINA = { ancha: 9, angosta: 6 };
-// Cuando alguien presenta, su casilla se ve en todas las páginas y las flechas pasan a los demás.
-const POR_PAGINA_PRESENTANDO = { ancha: 4, angosta: 2 };
+// Cuando alguien presenta o está fijado, su casilla se ve en todas las páginas y las flechas pasan a los demás.
+const POR_PAGINA_DESTACADA = { ancha: 4, angosta: 2 };
 
 function usePantallaAncha() {
   const [ancha, setAncha] = useState(() => window.matchMedia(ANCHA).matches);
@@ -96,7 +135,8 @@ function detalleMedios(camara: boolean, microfono: boolean): string[] {
 }
 
 // Mosaico con una casilla por persona conectada, como en el prototipo. Cada casilla muestra el video de esa persona
-// si su cámara está encendida, o su avatar si no. Primero va quien presenta su pantalla (US-14) y luego tú.
+// si su cámara está encendida, o su avatar si no. Primero, y más grande, va la persona que fijaste o quien presenta su
+// pantalla (US-14); luego tú.
 export function MosaicoPersonas({
   personas,
   miUid,
@@ -104,6 +144,11 @@ export function MosaicoPersonas({
   remotos = [],
   enVideollamada = false,
   alReintentar,
+  fijado = null,
+  alFijar,
+  volumenes = {},
+  manos = [],
+  reacciones = [],
 }: {
   personas: Persona[];
   miUid: string;
@@ -112,43 +157,52 @@ export function MosaicoPersonas({
   // true cuando yo ya estoy en la videollamada: solo así sé quién está solo en el chat.
   enVideollamada?: boolean;
   alReintentar?: () => void;
+  fijado?: string | null; // uid de la persona que elegí ver en grande
+  alFijar?: (uid: string | null) => void;
+  volumenes?: Record<string, number>; // para recordar a quién silencié solo para mí
+  manos?: string[]; // uids con la mano levantada, en orden de llegada
+  reacciones?: ReaccionVisible[];
 }) {
   // Si yo no presento, puede ser otra pestaña mía: también está en «remotos».
   const uidPresenta = medios?.pantalla ? miUid : remotos.find((r) => r.pantalla)?.uid;
   const presenta = personas.find((p) => p.uid === uidPresenta);
-  const ordenadas = personas.filter((p) => p !== presenta).sort((a, b) => Number(b.uid === miUid) - Number(a.uid === miUid));
+  // Lo que yo fijo gana sobre la presentación; en ese caso, quien presenta va primero entre los demás.
+  const destacada = personas.find((p) => p.uid === fijado) ?? presenta;
+  const prioridad = (p: Persona) => (p === presenta ? 2 : p.uid === miUid ? 1 : 0);
+  const ordenadas = personas.filter((p) => p !== destacada).sort((a, b) => prioridad(b) - prioridad(a));
+  const enCompleta = useEnPantallaCompleta();
   const cantidad = ordenadas.length;
   const ancha = usePantallaAncha();
-  const porPagina = (presenta ? POR_PAGINA_PRESENTANDO : POR_PAGINA)[ancha ? "ancha" : "angosta"];
+  const porPagina = (destacada ? POR_PAGINA_DESTACADA : POR_PAGINA)[ancha ? "ancha" : "angosta"];
   const total = Math.max(1, Math.ceil(cantidad / porPagina));
   const [paginaElegida, setPagina] = useState(0);
   // Si salen personas y la página deja de existir, se muestra la última.
   const pagina = Math.min(paginaElegida, total - 1);
   const enPagina = ordenadas.slice(pagina * porPagina, (pagina + 1) * porPagina);
-  const visibles = presenta ? [presenta, ...enPagina] : enPagina;
+  const visibles = destacada ? [destacada, ...enPagina] : enPagina;
 
   // Con varias páginas la forma de la cuadrícula es siempre la de una página llena: nada cambia de sitio.
   const enCuadricula = total > 1 ? porPagina : cantidad;
   let columnas = enCuadricula === 1 ? "grid-cols-1" : enCuadricula >= 5 && ancha ? "grid-cols-3" : "grid-cols-2";
   let filas = enCuadricula <= 2 ? "grid-rows-1" : enCuadricula <= 4 || (ancha && enCuadricula <= 6) ? "grid-rows-2" : "grid-rows-3";
 
-  let clasePresenta = "";
+  let claseDestacada = "";
   // Con tres personas, la tercera va centrada abajo, como en el prototipo.
   let claseOtras = enCuadricula === 3 ? "[&:nth-child(3)]:col-span-2 [&:nth-child(3)]:w-[calc(50%-0.25rem)] sm:[&:nth-child(3)]:w-[calc(50%-0.375rem)]" : "";
-  if (presenta) {
+  if (destacada) {
     claseOtras = "";
     if (enCuadricula === 0) {
       [columnas, filas] = ["grid-cols-1", "grid-rows-1"];
     } else if (ancha) {
-      // En computador la pantalla ocupa tres de cuatro columnas y los demás van en fila a la derecha.
+      // En computador la destacada ocupa tres de cuatro columnas y los demás van en fila a la derecha.
       columnas = "grid-cols-4";
       filas = enCuadricula === 4 ? "grid-rows-4" : enCuadricula === 2 ? "grid-rows-2" : "grid-rows-3";
-      clasePresenta = "col-span-3 row-span-full";
+      claseDestacada = "col-span-3 row-span-full";
       if (enCuadricula === 1) claseOtras = "row-start-2 col-start-4"; // uno solo: a media altura
     } else {
       columnas = enCuadricula === 1 ? "grid-cols-1" : "grid-cols-2";
       filas = "grid-rows-[2fr_1fr]";
-      clasePresenta = "col-span-full";
+      claseDestacada = "col-span-full";
     }
   }
 
@@ -157,6 +211,7 @@ export function MosaicoPersonas({
     const propios = esYo ? medios : undefined;
     const remoto = esYo ? undefined : pestanaVisible(remotos, persona.uid);
     const presentando = persona === presenta;
+    const esDestacada = persona === destacada;
     // Pantalla compartida: la mía, la de esa persona o la de otra pestaña mía.
     const pantalla = presentando ? ((esYo && propios?.pantalla) || remotos.find((r) => r.uid === persona.uid && r.pantalla)?.flujo) : null;
     const flujoPantalla = pantalla?.getVideoTracks().length ? pantalla : null;
@@ -166,7 +221,11 @@ export function MosaicoPersonas({
     // Si alguien está solo en el chat (o la videollamada no está disponible) no se inventa nada.
     const { medios: estado, soloChat } = estadoPersona(persona, { miUid, medios, remotos, enVideollamada });
     const nombre = `${persona.username}${esYo ? " (tú)" : ""}`;
-    const detalle = estado ? detalleMedios(estado.camara, estado.microfono) : soloChat ? ["solo en el chat"] : [];
+    const turnoMano = manos.indexOf(persona.uid) + 1; // 0 si no la tiene levantada
+    const reaccion = reacciones.find((r) => r.uid === persona.uid);
+    const silenciadaParaMi = !esYo && volumenes[persona.uid] === 0;
+    const medidos = estado ? detalleMedios(estado.camara, estado.microfono) : soloChat ? ["solo en el chat"] : [];
+    const detalle = silenciadaParaMi ? [...medidos, "silenciado para ti"] : medidos;
     const problema = remoto && remoto.conexion !== "conectado" ? (remoto.mensaje || "Conectando…") : "";
 
     const etiquetaAccesible = [
@@ -174,6 +233,8 @@ export function MosaicoPersonas({
       presentando && "presentando su pantalla",
       estado ? `cámara ${estado.camara ? "encendida" : "apagada"}` : soloChat && "no está en la videollamada",
       estado && `micrófono ${estado.microfono ? "encendido" : "apagado"}`,
+      silenciadaParaMi && "silenciado para ti",
+      turnoMano > 0 && `mano levantada, turno ${turnoMano}`,
       problema,
     ]
       .filter(Boolean)
@@ -186,13 +247,20 @@ export function MosaicoPersonas({
       </span>
     );
 
+    // Voz de esa persona (o la mía), para marcar quién está hablando.
+    const flujoVoz = esYo ? (propios?.microfono ? propios.flujo : null) : remoto?.microfono && remoto.flujo?.getAudioTracks().length ? remoto.flujo : null;
+    const puedeFijar = !esYo && alFijar !== undefined && personas.length > 1;
+    const puedeAmpliar = esDestacada && PUEDE_PANTALLA_COMPLETA && Boolean(flujoPantalla || conVideoPropio || flujoRemoto);
+    const botones = remoto?.conexion === "error" ? 0 : Number(puedeFijar) + Number(puedeAmpliar);
+    const claseNombre = `${CLASE_NOMBRE} ${["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]}`;
+
     return (
       <li
         key={persona.uid}
         aria-label={etiquetaAccesible}
         className={`relative grid h-full min-h-0 w-full place-items-center justify-self-center overflow-hidden rounded-xl border bg-principal-suave ${
           remoto?.conexion === "error" ? "border-error" : presentando ? "border-principal" : "border-borde"
-        } ${presentando ? clasePresenta : claseOtras}`}
+        } ${esDestacada ? claseDestacada : claseOtras}`}
       >
         {flujoPantalla ? (
           <Video flujo={flujoPantalla} clase={CLASE_PANTALLA} />
@@ -202,6 +270,23 @@ export function MosaicoPersonas({
           <Video flujo={flujoRemoto} clase={CLASE_REMOTO} />
         ) : (
           <Avatar nombre={persona.username} color={persona.avatar} className={enCuadricula >= 5 ? "size-10 text-sm lg:size-14 lg:text-xl" : "size-14 text-xl sm:size-16 sm:text-2xl"} />
+        )}
+
+        {/* La reacción sube y se desvanece; el lector de pantalla la anuncia desde AvisosSala. */}
+        {reaccion && (
+          <span key={reaccion.id} aria-hidden="true" className="reaccion pointer-events-none absolute inset-x-0 bottom-10 z-[2] text-center text-4xl sm:bottom-14 sm:text-5xl">
+            {reaccion.emoji}
+          </span>
+        )}
+
+        {turnoMano > 0 && (
+          <span
+            aria-hidden="true"
+            title="Mano levantada"
+            className={`absolute left-2 z-[1] flex items-center gap-1 rounded-md bg-[#fde68a] px-1.5 py-0.5 text-sm font-bold text-[#2b2833] sm:left-3 ${presentando || problema ? "top-10 sm:top-12" : "top-2 sm:top-3"}`}
+          >
+            ✋ {turnoMano}
+          </span>
         )}
 
         {presentando && (
@@ -253,12 +338,37 @@ export function MosaicoPersonas({
           </span>
         )}
 
-        {propios?.microfono && propios.flujo ? (
-          <IndicadorVoz flujo={propios.flujo} className={CLASE_NOMBRE}>
+        {flujoVoz ? (
+          <IndicadorVoz flujo={flujoVoz} className={claseNombre}>
             {etiqueta}
           </IndicadorVoz>
         ) : (
-          <span className={CLASE_NOMBRE}>{etiqueta}</span>
+          <span className={claseNombre}>{etiqueta}</span>
+        )}
+
+        {botones > 0 && (
+          <span className="absolute bottom-2 right-2 z-[2] flex gap-1 sm:bottom-3 sm:right-3">
+            {puedeFijar && (
+              <BotonCasilla
+                texto={`Fijar a ${persona.username} en grande`}
+                activo={fijado === persona.uid}
+                ruta="M9 4h6l-1 7 4 3v2H6v-2l4-3ZM12 16v5"
+                alPulsar={(boton) => {
+                  alFijar(fijado === persona.uid ? null : persona.uid);
+                  // La casilla cambia de lugar y el navegador le quitaría el foco.
+                  requestAnimationFrame(() => boton.isConnected && boton.focus());
+                }}
+              />
+            )}
+            {puedeAmpliar && (
+              <BotonCasilla
+                texto={`Ver a ${persona.username} en pantalla completa`}
+                activo={enCompleta}
+                ruta={enCompleta ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"}
+                alPulsar={(boton) => alternarPantallaCompleta(boton.closest("li"))}
+              />
+            )}
+          </span>
         )}
       </li>
     );

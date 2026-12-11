@@ -10,6 +10,8 @@ export type EstadoMedios =
   | "fallo" // no hay dispositivos, están ocupados o el navegador no lo permite
   | "omitido"; // decidió seguir sin cámara ni micrófono
 
+export type TipoDispositivo = "video" | "audio";
+
 const nombreError = (e: unknown) => (e instanceof DOMException ? e.name : "");
 const esBloqueo = (e: unknown) => nombreError(e) === "NotAllowedError" || nombreError(e) === "SecurityError";
 
@@ -20,12 +22,12 @@ function mensajeFallo(e: unknown): string {
 }
 
 // Pide los dos. Si falta uno de los dispositivos, se queda con el que sí funcione.
-async function pedirDispositivos(): Promise<MediaStream> {
+async function pedirDispositivos(video: MediaTrackConstraints | true, audio: MediaTrackConstraints | true): Promise<MediaStream> {
   try {
-    return await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    return await navigator.mediaDevices.getUserMedia({ video, audio });
   } catch (error) {
     if (esBloqueo(error)) throw error;
-    for (const restriccion of [{ audio: true }, { video: true }]) {
+    for (const restriccion of [{ audio }, { video }]) {
       try {
         return await navigator.mediaDevices.getUserMedia(restriccion);
       } catch {
@@ -48,6 +50,12 @@ export function useMediosPropios(salaId: string) {
   // Cambia cada vez que se apaga todo: así una respuesta que llega tarde no vuelve a encender nada.
   const turno = useRef(0);
   const encendiendo = useRef(false);
+  // Cámara y micrófono elegidos en «Cámara y micrófono». Con «ideal», si ya no está conectado se usa otro.
+  const elegidos = useRef<Partial<Record<TipoDispositivo, string>>>({});
+  const preferido = (tipo: TipoDispositivo) => {
+    const id = elegidos.current[tipo];
+    return id ? { deviceId: { ideal: id } } : (true as const);
+  };
 
   // Si el dispositivo se desconecta u otra aplicación lo toma, se refleja como apagado.
   // (Detener una pista desde aquí no dispara «ended».)
@@ -87,7 +95,7 @@ export function useMediosPropios(salaId: string) {
 
     setEstado("pidiendo");
     try {
-      const nuevo = await pedirDispositivos();
+      const nuevo = await pedirDispositivos(preferido("video"), preferido("audio"));
       if (miTurno !== turno.current) {
         apagar(nuevo);
         return;
@@ -113,6 +121,21 @@ export function useMediosPropios(salaId: string) {
     detener();
     setEstado("omitido");
   }, [detener]);
+
+  // Salí de la sala sin cambiar de página (me sacaron): se apaga todo y, si vuelvo a entrar, se pregunta otra vez.
+  const reiniciar = useCallback(() => {
+    detener();
+    setEstado("preguntando");
+  }, [detener]);
+
+  // Silencia el micrófono si estaba encendido. Devuelve false si no había nada que silenciar.
+  const silenciar = useCallback((): boolean => {
+    const pista = flujoRef.current?.getAudioTracks()[0];
+    if (!pista?.enabled) return false;
+    pista.enabled = false;
+    setMicrofono(false);
+    return true;
+  }, []);
 
   // Vuelve a pedir un solo dispositivo y lo suma a lo que ya está encendido.
   const sumar = useCallback(
@@ -149,7 +172,7 @@ export function useMediosPropios(salaId: string) {
       setMicrofono(pista.enabled);
       return pista.enabled;
     }
-    if (!(await sumar({ audio: true }))) return null;
+    if (!(await sumar({ audio: preferido("audio") }))) return null;
     setMicrofono(true);
     return true;
   }, [sumar]);
@@ -169,10 +192,62 @@ export function useMediosPropios(salaId: string) {
       return false;
     }
 
-    if (!(await sumar({ video: true }))) return null;
+    if (!(await sumar({ video: preferido("video") }))) return null;
     setCamara(true);
     return true;
   }, [sumar]);
 
-  return { estado, flujo, microfono, camara, error, pedir, omitir, detener, alternarMicrofono, alternarCamara };
+  // Dispositivo en uso, o el elegido si ahora está apagado.
+  const dispositivoActual = (tipo: TipoDispositivo) =>
+    flujoRef.current?.getTracks().find((p) => p.kind === tipo)?.getSettings().deviceId ?? elegidos.current[tipo];
+
+  // Cambia de cámara o de micrófono sin salir de la videollamada. Devuelve false si no se pudo.
+  const cambiarDispositivo = useCallback(
+    async (tipo: TipoDispositivo, id: string): Promise<boolean> => {
+      const anterior = flujoRef.current?.getTracks().find((p) => p.kind === tipo);
+      if (!anterior) {
+        elegidos.current[tipo] = id; // está apagado: se usará al encenderlo
+        return true;
+      }
+      if (encendiendo.current) return false;
+      encendiendo.current = true;
+      const miTurno = turno.current;
+      const abrir = () => navigator.mediaDevices.getUserMedia({ [tipo]: { deviceId: { exact: id } } });
+      try {
+        const nuevo = await abrir().catch((e: unknown) => {
+          // Muchos celulares no abren dos cámaras a la vez: se suelta la actual y se intenta de nuevo.
+          if (nombreError(e) !== "NotReadableError" && nombreError(e) !== "AbortError") throw e;
+          anterior.stop();
+          return abrir();
+        });
+        const pista = nuevo.getTracks()[0];
+        // Mientras se abría, salió de la sala o apagó la cámara: el nuevo no debe quedar encendido.
+        if (miTurno !== turno.current || !flujoRef.current?.getTracks().includes(anterior)) {
+          apagar(nuevo);
+          return miTurno === turno.current;
+        }
+        elegidos.current[tipo] = id;
+        pista.enabled = anterior.enabled; // si estaba silenciado, sigue silenciado
+        vigilar(pista);
+        anterior.stop();
+        // Un MediaStream nuevo: así la videollamada y tu video se enteran del cambio.
+        const otras = flujoRef.current.getTracks().filter((p) => p !== anterior);
+        flujoRef.current = new MediaStream([...otras, pista]);
+        setFlujo(flujoRef.current);
+        return true;
+      } catch {
+        // Si hubo que soltar el anterior y el nuevo no abrió, queda apagado de verdad.
+        if (miTurno === turno.current && anterior.readyState === "ended") {
+          flujoRef.current?.removeTrack(anterior);
+          (tipo === "video" ? setCamara : setMicrofono)(false);
+        }
+        return false;
+      } finally {
+        encendiendo.current = false;
+      }
+    },
+    [vigilar],
+  );
+
+  return { reiniciar, silenciar, dispositivoActual, cambiarDispositivo, estado, flujo, microfono, camara, error, pedir, omitir, detener, alternarMicrofono, alternarCamara };
 }

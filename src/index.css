@@ -170,3 +170,20 @@ main:focus {
   scrollbar-width: thin;
   scrollbar-color: var(--separador) transparent;
 }
+
+/* Reacción sobre la casilla de una persona: sube un poco y se desvanece (dura lo mismo que DURACION_REACCION_MS). */
+.reaccion {
+  animation: reaccion 4s ease-out forwards;
+}
+@keyframes reaccion {
+  0% { opacity: 0; transform: translateY(1rem) scale(0.6); }
+  10% { opacity: 1; transform: translateY(0) scale(1); }
+  80% { opacity: 1; transform: translateY(-1.5rem); }
+  100% { opacity: 0; transform: translateY(-2rem); }
+}
+/* Sin movimiento: se queda quieta y visible hasta que se quita (la regla general la dejaría en el último cuadro). */
+@media (prefers-reduced-motion: reduce) {
+  .reaccion {
+    animation: none !important;
+  }
+}

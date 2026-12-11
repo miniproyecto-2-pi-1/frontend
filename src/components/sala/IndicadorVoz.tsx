@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { soltarAudio, tomarAudio } from "../../utils/audio";
 
-// Etiqueta del nombre con barras que se mueven con tu voz y borde morado mientras hablas. El sonido solo se mide en el navegador:
+// Etiqueta del nombre con barras que se mueven con la voz de esa persona y borde morado mientras habla. El sonido solo se mide en el navegador:
 // no se graba, no se envía y no se reproduce (así no hay eco). Es un apoyo visual, por eso no se anuncia.
 const BARRAS = [0.6, 1, 0.8, 0.5]; // cuánto crece cada una frente al volumen
 const UMBRAL = 0.08; // por debajo de este volumen se considera silencio
@@ -12,11 +13,11 @@ export function IndicadorVoz({ flujo, className, children }: { flujo: MediaStrea
 
   useEffect(() => {
     if (flujo.getAudioTracks().length === 0) return;
-    const audio = new AudioContext();
-    void audio.resume();
+    const audio = tomarAudio();
     const analizador = audio.createAnalyser();
     analizador.fftSize = 512;
-    audio.createMediaStreamSource(flujo).connect(analizador);
+    const fuente = audio.createMediaStreamSource(flujo);
+    fuente.connect(analizador);
     const muestras = new Uint8Array(analizador.fftSize);
 
     let cuadro = 0;
@@ -38,15 +39,16 @@ export function IndicadorVoz({ flujo, className, children }: { flujo: MediaStrea
 
     return () => {
       cancelAnimationFrame(cuadro);
-      void audio.close();
+      fuente.disconnect();
+      soltarAudio();
     };
   }, [flujo]);
 
   return (
     <>
-      <span ref={borde} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-xl border-[3px] border-principal opacity-0 transition-opacity" />
+      <span ref={borde} aria-hidden="true" data-voz className="pointer-events-none absolute inset-0 rounded-xl border-[3px] border-principal opacity-0 transition-opacity" />
       <span className={`${className} flex items-center gap-2`}>
-        <span ref={barras} aria-hidden="true" title="Tu micrófono" className="flex h-3.5 shrink-0 items-center gap-0.5">
+        <span ref={barras} aria-hidden="true" className="flex h-3.5 shrink-0 items-center gap-0.5">
           {BARRAS.map((_, i) => (
             <span key={i} className="w-[3px] rounded-full bg-[#c4b1ff]" style={{ height: 3 }} />
           ))}

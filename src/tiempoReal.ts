@@ -17,6 +17,12 @@ import type { Mensaje, ParVideo, Persona } from "./tipos";
 //   «sala-eliminada»   { roomId }             → la sala fue eliminada o ya no existe al reingresar.
 //   «sala-actualizada» { roomId, nombre }     → cambió el nombre guardado en Firestore.
 //
+// Participar y moderar. Contrato: README de backend-realtime. «unirse» puede responder { ok: false, codigo } si hay
+// sala de espera (EN_ESPERA) o si el anfitrión sacó a la persona (EXPULSADO).
+//   ENVÍA  «mano:estado», «reaccion» y, solo el anfitrión, «anfitrion:*» (ver EventoSala).
+//   RECIBE «manos», «reaccion», «moderacion:estado» (solo el anfitrión), «espera:resuelta», «expulsado»,
+//          «anfitrion:silenciado» y «anfitrion:pantalla-detenida».
+//
 // Videollamada (TS-03). Contrato: backend-realtime/docs/senalizacion-webrtc.md. El navegador ENVÍA, con acuse:
 //   «webrtc:entrar» { roomId, camara, microfono } → { ok, iceServers, pares } (pares = los que ya estaban).
 //   «webrtc:senal»  { roomId, para, senal }       → oferta, respuesta o candidato ICE para UNA conexión.
@@ -29,6 +35,35 @@ import type { Mensaje, ParVideo, Persona } from "./tipos";
 //   «pantalla:estado» { roomId, socketId, compartiendo }
 
 export type EstadoConexion = "conectando" | "conectado" | "reconectando" | "sin-conexion";
+
+// En qué quedó mi entrada a la sala.
+export type EntradaSala = "dentro" | "espera" | "rechazada" | "expulsado";
+
+export type EventoSala =
+  | "mano:estado" // { levantada }
+  | "reaccion" // { emoji }
+  | "anfitrion:silenciar" // { uid }
+  | "anfitrion:detener-pantalla" // { uid }
+  | "anfitrion:bajar-mano" // { uid }
+  | "anfitrion:expulsar" // { uid }
+  | "anfitrion:readmitir" // { uid }
+  | "anfitrion:sala-espera" // { activa }
+  | "anfitrion:admitir"; // { uid, aceptar }
+
+export interface Reaccion {
+  uid: string;
+  username: string;
+  emoji: string;
+}
+
+export interface EstadoModeracion {
+  salaEspera: boolean;
+  esperando: Persona[];
+  expulsados: Persona[];
+}
+
+// Lo que el anfitrión le hizo a mi micrófono o a mi pantalla.
+export type OrdenAnfitrion = "silenciado" | "pantalla-detenida";
 
 // Acuse de «webrtc:entrar».
 export interface EntradaVideollamada {
@@ -56,8 +91,8 @@ export interface EstadoPantallaRemoto {
 }
 
 export interface ClienteSala {
-  // Entra a la sala. Rechaza con un Error cuyo mensaje se puede mostrar tal cual.
-  unirse: (roomId: string) => Promise<void>;
+  // Entra a la sala, o dice por qué todavía no. Si falla, rechaza con un Error cuyo mensaje se puede mostrar tal cual.
+  unirse: (roomId: string) => Promise<EntradaSala>;
   // Envía un mensaje. Rechaza con un Error cuyo mensaje se puede mostrar tal cual.
   enviar: (roomId: string, texto: string) => Promise<void>;
   salir: (roomId: string) => void;
@@ -70,6 +105,16 @@ export interface ClienteSala {
   // Tras una caída de la conexión, avisa cuando ya se volvió a entrar a la sala (con otro socketId).
   alReunida: (oyente: (roomId: string) => void) => () => void;
   cerrar: () => void;
+
+  // ---- Participar y moderar ----
+  // Rechaza con un Error cuyo mensaje se puede mostrar tal cual.
+  enviarAccion: (roomId: string, evento: EventoSala, datos?: object) => Promise<void>;
+  // Cambió mi entrada después de «unirse»: me aceptaron, no me aceptaron o me sacaron.
+  alEntrada: (oyente: (entrada: EntradaSala) => void) => () => void;
+  alManos: (oyente: (uids: string[]) => void) => () => void;
+  alReaccion: (oyente: (reaccion: Reaccion) => void) => () => void;
+  alModeracion: (oyente: (estado: EstadoModeracion) => void) => () => void;
+  alOrdenAnfitrion: (oyente: (orden: OrdenAnfitrion) => void) => () => void;
 
   // ---- Videollamada (TS-03 / US-12) ----
   // Todas rechazan con un Error cuyo mensaje se puede mostrar tal cual (por ejemplo, «La videollamada está llena…»).
@@ -100,16 +145,20 @@ interface Acuse {
   [campo: string]: unknown;
 }
 
-// Envía un evento y espera el acuse. Si el servidor responde ok: false, rechaza con su mensaje.
-// Devuelve el acuse completo (algunos traen datos, como el de «webrtc:entrar»).
-async function emitir(socket: Socket, evento: string, datos: unknown): Promise<Acuse> {
+// Envía un evento y espera el acuse, diga lo que diga.
+async function pedirAcuse(socket: Socket, evento: string, datos: unknown): Promise<Acuse> {
   if (!socket.connected) throw new Error(ERROR_SIN_CONEXION);
-  let acuse: Acuse;
   try {
-    acuse = (await socket.timeout(ESPERA_ACUSE_MS).emitWithAck(evento, datos)) as Acuse;
+    return (await socket.timeout(ESPERA_ACUSE_MS).emitWithAck(evento, datos)) as Acuse;
   } catch {
     throw new Error(ERROR_GENERAL); // el servidor no respondió a tiempo
   }
+}
+
+// Igual, pero si el servidor responde ok: false, rechaza con su mensaje.
+// Devuelve el acuse completo (algunos traen datos, como el de «webrtc:entrar»).
+async function emitir(socket: Socket, evento: string, datos: unknown): Promise<Acuse> {
+  const acuse = await pedirAcuse(socket, evento, datos);
   if (!acuse.ok) throw new Error(acuse.error || ERROR_GENERAL);
   return acuse;
 }
@@ -141,6 +190,12 @@ function leerEntrada(acuse: Acuse): EntradaVideollamada {
   return { iceServers, pares };
 }
 
+function leerPersonas(valor: unknown): Persona[] {
+  return (Array.isArray(valor) ? valor : [])
+    .filter((p) => esObjeto(p) && typeof p.uid === "string" && typeof p.username === "string")
+    .map((p) => ({ uid: p.uid, username: p.username, avatar: typeof p.avatar === "number" ? p.avatar : 0 }));
+}
+
 // Mantiene una lista de oyentes y devuelve cómo agregar y quitar.
 function crearOyentes<T>() {
   const lista = new Set<(valor: T) => void>();
@@ -169,7 +224,13 @@ function crearClienteReal(): ClienteSala {
   const parSalio = crearOyentes<{ roomId: string; socketId: string }>();
   const estadoMedios = crearOyentes<EstadoMediosRemoto>();
   const estadoPantalla = crearOyentes<EstadoPantallaRemoto>();
+  const entradas = crearOyentes<EntradaSala>();
+  const manos = crearOyentes<string[]>();
+  const reacciones = crearOyentes<Reaccion>();
+  const moderacion = crearOyentes<EstadoModeracion>();
+  const ordenes = crearOyentes<OrdenAnfitrion>();
   const unidas = new Set<string>(); // salas a las que hay que volver a entrar si se cae la conexión
+  const esperando = new Set<string>(); // salas en las que espero que me acepten
   let ultimoEstado: EstadoConexion = "conectando";
   let habiaConectado = false;
 
@@ -186,16 +247,31 @@ function crearClienteReal(): ClienteSala {
     reconnectionDelayMax: 5000,
   });
 
+  // Pide entrar y deja anotado en qué quedó.
+  const intentarUnirse = async (roomId: string): Promise<EntradaSala> => {
+    const acuse = await pedirAcuse(socket, "unirse", { roomId });
+    const entrada = acuse.ok ? "dentro" : acuse.codigo === "EN_ESPERA" ? "espera" : acuse.codigo === "EXPULSADO" ? "expulsado" : null;
+    if (!entrada) throw new Error(acuse.error || ERROR_GENERAL);
+    unidas.delete(roomId);
+    esperando.delete(roomId);
+    if (entrada === "dentro") unidas.add(roomId);
+    if (entrada === "espera") esperando.add(roomId);
+    return entrada;
+  };
+
   socket.on("connect", () => {
     // Tras una caída, el servidor ya no sabe en qué salas estábamos: se vuelve a entrar.
     // Con el aviso «reunida», la videollamada sabe que puede volver a entrar (el socketId ya es otro).
     if (habiaConectado) {
-      unidas.forEach(
-        (roomId) =>
-          void emitir(socket, "unirse", { roomId })
-            .then(() => reunida.avisar(roomId))
-            .catch(() => undefined),
-      );
+      for (const roomId of [...unidas, ...esperando]) {
+        const estabaDentro = unidas.has(roomId);
+        intentarUnirse(roomId)
+          .then((entrada) => {
+            if (estabaDentro && entrada === "dentro") reunida.avisar(roomId);
+            entradas.avisar(entrada); // pudo cambiar mientras no había conexión
+          })
+          .catch(() => undefined);
+      }
     }
     habiaConectado = true;
     cambiarEstado("conectado");
@@ -215,6 +291,35 @@ function crearClienteReal(): ClienteSala {
   socket.on("sala-actualizada", (datos: { nombre?: string }) => {
     if (typeof datos?.nombre === "string") actualizada.avisar(datos.nombre);
   });
+
+  // Participar y moderar.
+  socket.on("espera:resuelta", (datos: { roomId?: string; admitida?: boolean }) => {
+    const roomId = datos?.roomId;
+    if (typeof roomId !== "string" || !esperando.has(roomId)) return;
+    if (datos.admitida) {
+      intentarUnirse(roomId).then(entradas.avisar, () => undefined); // si se cae la conexión, se reintenta al volver
+    } else {
+      esperando.delete(roomId);
+      entradas.avisar("rechazada");
+    }
+  });
+  socket.on("expulsado", (datos: { roomId?: string }) => {
+    if (typeof datos?.roomId !== "string" || !unidas.delete(datos.roomId)) return;
+    entradas.avisar("expulsado");
+  });
+  socket.on("manos", (datos: { manos?: unknown }) => {
+    if (Array.isArray(datos?.manos)) manos.avisar(datos.manos.filter((uid) => typeof uid === "string"));
+  });
+  socket.on("reaccion", (datos: unknown) => {
+    if (!esObjeto(datos) || typeof datos.uid !== "string" || typeof datos.username !== "string" || typeof datos.emoji !== "string") return;
+    reacciones.avisar({ uid: datos.uid, username: datos.username, emoji: datos.emoji });
+  });
+  socket.on("moderacion:estado", (datos: unknown) => {
+    if (!esObjeto(datos)) return;
+    moderacion.avisar({ salaEspera: datos.salaEspera === true, esperando: leerPersonas(datos.esperando), expulsados: leerPersonas(datos.expulsados) });
+  });
+  socket.on("anfitrion:silenciado", () => ordenes.avisar("silenciado"));
+  socket.on("anfitrion:pantalla-detenida", () => ordenes.avisar("pantalla-detenida"));
 
   // Videollamada (TS-03).
   socket.on("webrtc:par-entro", (datos: unknown) => {
@@ -243,14 +348,14 @@ function crearClienteReal(): ClienteSala {
   return {
     async unirse(roomId) {
       await esperarConexion(socket, ESPERA_CONEXION_MS, ERROR_SIN_CONEXION);
-      await emitir(socket, "unirse", { roomId });
-      unidas.add(roomId);
+      return intentarUnirse(roomId);
     },
     enviar: async (roomId, texto) => {
       await emitir(socket, "mensaje", { roomId, texto });
     },
     salir(roomId) {
       unidas.delete(roomId);
+      esperando.delete(roomId);
       if (socket.connected) socket.emit("salir", { roomId });
     },
     alMensaje: mensajes.agregar,
@@ -264,8 +369,18 @@ function crearClienteReal(): ClienteSala {
     alReunida: reunida.agregar,
     cerrar() {
       unidas.clear();
+      esperando.clear();
       socket.disconnect();
     },
+
+    enviarAccion: async (roomId, evento, datos = {}) => {
+      await emitir(socket, evento, { ...datos, roomId });
+    },
+    alEntrada: entradas.agregar,
+    alManos: manos.agregar,
+    alReaccion: reacciones.agregar,
+    alModeracion: moderacion.agregar,
+    alOrdenAnfitrion: ordenes.agregar,
 
     entrarVideollamada: async (roomId, camara, microfono) =>
       leerEntrada(await emitir(socket, "webrtc:entrar", { roomId, camara, microfono })),
