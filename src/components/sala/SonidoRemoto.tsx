@@ -4,7 +4,15 @@ import type { ParRemoto } from "../../hooks/useVideollamada";
 // Reproduce el audio de cada persona de la videollamada (el mío nunca: así no hay eco).
 // Va aparte de las casillas para que se oiga a todos, incluso a una segunda pestaña de la misma persona.
 // Si el navegador no deja reproducir con sonido hasta que la persona toque algo, aparece «Activar sonido».
-export function SonidoRemoto({ remotos, silenciado = false }: { remotos: ParRemoto[]; silenciado?: boolean }) {
+export function SonidoRemoto({
+  remotos,
+  silenciado = false,
+  volumenes = {},
+}: {
+  remotos: ParRemoto[];
+  silenciado?: boolean; // todos
+  volumenes?: Record<string, number>; // por persona (uid), de 0 a 1; si no está, 1
+}) {
   const audios = useRef(new Map<string, HTMLAudioElement>());
   const [bloqueado, setBloqueado] = useState(false);
 
@@ -22,6 +30,7 @@ export function SonidoRemoto({ remotos, silenciado = false }: { remotos: ParRemo
   useEffect(() => {
     for (const remoto of conAudio) {
       const audio = audios.current.get(remoto.socketId);
+      if (audio) audio.volume = volumenes[remoto.uid] ?? 1;
       if (audio && audio.srcObject !== remoto.flujo) {
         audio.srcObject = remoto.flujo;
         void reproducir(audio);
@@ -35,7 +44,8 @@ export function SonidoRemoto({ remotos, silenciado = false }: { remotos: ParRemo
         <audio
           key={remoto.socketId}
           autoPlay
-          muted={silenciado}
+          // En iPhone el volumen no se puede cambiar, pero silenciar sí funciona.
+          muted={silenciado || volumenes[remoto.uid] === 0}
           ref={(elemento) => {
             if (elemento) audios.current.set(remoto.socketId, elemento);
             else audios.current.delete(remoto.socketId);

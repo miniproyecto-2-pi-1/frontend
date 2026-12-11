@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Avatar } from "../Avatar";
 import { estadoPersona, type MediosPropios } from "./estadoPersona";
 import { IconoMedio } from "./IconosMedios";
+import { OpcionesPersona } from "./OpcionesPersona";
 import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
 
@@ -28,6 +29,8 @@ export function ListaPersonas({
   medios,
   remotos = [],
   enVideollamada = false,
+  volumenes = {},
+  alCambiarVolumen,
 }: {
   personas: Persona[];
   miUid: string;
@@ -37,6 +40,8 @@ export function ListaPersonas({
   medios?: MediosPropios;
   remotos?: ParRemoto[];
   enVideollamada?: boolean;
+  volumenes?: Record<string, number>; // por uid, de 0 a 1
+  alCambiarVolumen?: (uid: string, volumen: number) => void;
 }) {
   const rolDe = (uid: string): Rol => {
     if (anfitrionUid) return uid === anfitrionUid ? "Anfitrión" : "Invitado";
@@ -44,6 +49,7 @@ export function ListaPersonas({
     return soyAnfitrion ? "Invitado" : null;
   };
   const [busqueda, setBusqueda] = useState("");
+  const [abierta, setAbierta] = useState<string | null>(null); // uid de la persona con las opciones a la vista
   const idBusqueda = useId();
 
   const texto = busqueda.trim().toLowerCase();
@@ -51,6 +57,8 @@ export function ListaPersonas({
     .sort((a, b) => Number(b.uid === miUid) - Number(a.uid === miUid))
     .filter((p) => p.username.toLowerCase().includes(texto))
     .map((p) => ({ ...p, estado: estadoPersona(p, { miUid, medios, remotos, enVideollamada }) }));
+
+  const puedeAbrir = (p: (typeof visibles)[number]) => p.uid !== miUid && alCambiarVolumen !== undefined && p.estado.medios !== undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -77,7 +85,8 @@ export function ListaPersonas({
 
       <ul aria-label="Personas en línea" className="barra-fina min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
         {visibles.map((p) => (
-          <li key={p.uid} className={`flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 ${p.uid === miUid ? "bg-sala-campo" : ""}`}>
+          <li key={p.uid}>
+          <div className={`flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 ${p.uid === miUid ? "bg-sala-campo" : ""}`}>
             <span className="relative shrink-0">
               <Avatar nombre={p.username} color={p.avatar} tam={40} />
               <span aria-hidden="true" className="absolute -bottom-px -right-px size-3 rounded-full border-[2.5px] border-sala-tarjeta bg-exito" />
@@ -97,6 +106,7 @@ export function ListaPersonas({
               </span>
               <span className="block text-sm text-suave">
                 {p.uid === miUid ? "Tú · " : ""}
+                {volumenes[p.uid] === 0 && p.estado.medios ? "Silenciado para ti · " : ""}
                 {p.estado.presentando ? "Presentando su pantalla" : p.estado.soloChat ? "Solo en el chat" : "En línea"}
               </span>
             </span>
@@ -115,6 +125,33 @@ export function ListaPersonas({
                 />
               </span>
             )}
+            {puedeAbrir(p) && (
+              <button
+                type="button"
+                aria-label={`Opciones de ${p.username}`}
+                title={`Opciones de ${p.username}`}
+                aria-expanded={abierta === p.uid}
+                aria-controls={`${idBusqueda}-${p.uid}`}
+                onClick={() => setAbierta(abierta === p.uid ? null : p.uid)}
+                className={`-ml-2 grid size-8 shrink-0 place-items-center rounded-lg text-enlace hover:bg-principal-suave ${abierta === p.uid ? "bg-principal-suave" : ""}`}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
+                  <circle cx="12" cy="5" r="1.7" />
+                  <circle cx="12" cy="12" r="1.7" />
+                  <circle cx="12" cy="19" r="1.7" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {puedeAbrir(p) && (
+            <div id={`${idBusqueda}-${p.uid}`} hidden={abierta !== p.uid} className="pb-2 pt-1">
+              <OpcionesPersona
+                nombre={p.username}
+                volumen={p.estado.medios ? (volumenes[p.uid] ?? 1) : null}
+                alCambiarVolumen={(volumen) => alCambiarVolumen?.(p.uid, volumen)}
+              />
+            </div>
+          )}
           </li>
         ))}
       </ul>
