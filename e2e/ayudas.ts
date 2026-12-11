@@ -133,6 +133,15 @@ export async function esperarCamaraDe(p: Participante, de: Participante) {
 export const fila = (p: Participante, de: Participante): Locator =>
   p.pagina.locator('ul[aria-label="Personas en línea"] > li').filter({ hasText: de.username });
 
+// Cajas de los avisos de la sala, de arriba abajo (no incluye los que solo se anuncian).
+export const cajasDeAvisos = (p: Participante) =>
+  p.pagina.locator("[data-pila-avisos] [data-aviso]").evaluateAll((avisos) =>
+    avisos.map((aviso) => {
+      const { top, bottom, left, right } = aviso.getBoundingClientRect();
+      return { top, bottom, left, right, texto: aviso.textContent ?? "" };
+    }),
+  );
+
 // Un anuncio para el lector de pantalla dentro de la región aria-live de la sala.
 export const anuncio = (p: Participante, texto: string): Locator => p.pagina.locator('[role="status"][aria-live="polite"] p', { hasText: texto });
 

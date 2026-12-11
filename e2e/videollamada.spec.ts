@@ -103,7 +103,7 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     await b.pagina.getByRole("button", { name: "Compartir pantalla", exact: true }).click();
     for (const p of [a, c]) {
       // Se anuncia sin mover el foco y queda un aviso fijo.
-      await expect(p.pagina.getByRole("status").filter({ hasText: `${b.username} empezó a presentar` })).toBeVisible();
+      await expect(anuncio(p, `${b.username} empezó a presentar`)).toHaveCount(1);
       await expect(p.pagina.getByText(`${b.username} está presentando su pantalla`, { exact: true })).toBeVisible();
     }
     for (const p of [a, c]) await esperarPantallaDe(p, b);
@@ -118,7 +118,7 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     for (const p of [a, c]) {
       await expect(fila(p, b)).toContainText("Presentando su pantalla");
       await expect(botonCompartir(p)).toHaveAttribute("aria-disabled", "true");
-      await expect(botonCompartir(p)).toHaveAccessibleDescription(`${b.username} está presentando su pantalla. Espera a que termine.`);
+      await expect(botonCompartir(p)).toHaveAccessibleDescription(`${b.username} está compartiendo su pantalla`);
     }
   });
 
@@ -207,7 +207,7 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     await expect(fila(c, b)).toContainText("Micrófono apagado");
     await expect(fila(c, a)).toContainText("Presentando su pantalla");
     await esperarPantallaDe(c, a);
-    await expect(botonCompartir(c)).toHaveAccessibleDescription(new RegExp(`^${a.username} está presentando`));
+    await expect(botonCompartir(c)).toHaveAccessibleDescription(`${a.username} está compartiendo su pantalla`);
 
     // Si quien presenta se va, termina la presentación para todos.
     await b.pagina.getByRole("button", { name: "Encender micrófono" }).click();
