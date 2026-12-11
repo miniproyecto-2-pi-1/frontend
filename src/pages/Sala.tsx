@@ -289,7 +289,7 @@ export function Sala() {
   const motivoSinPantalla = comparto
     ? ""
     : !sePuedeCompartir
-      ? "Tu navegador no permite compartir pantalla"
+      ? "Tu navegador no permite compartir pantalla. Usa un computador."
       : presentador
         ? `${nombrePresentador} está compartiendo su pantalla`
         : videollamada.estado !== "dentro"
@@ -306,7 +306,7 @@ export function Sala() {
 
   const mediosPropios = { flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo", pantalla: videollamada.pantalla };
 
-  const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
+  const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12 acostado:size-10";
 
   // Barra de controles flotante: micrófono, cámara, compartir pantalla y salir.
   // Silenciar a los demás: control de volumen que pide la accesibilidad (S4-C09). No afecta tu micrófono.
@@ -480,7 +480,7 @@ export function Sala() {
     <div
       role="toolbar"
       aria-label="Controles de la sala"
-      className="flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-[22px] bg-sala-tarjeta px-2 py-2 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10 sm:gap-2.5 sm:px-3.5 sm:py-2.5"
+      className="flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-[22px] bg-sala-tarjeta px-2 py-2 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10 sm:gap-2.5 sm:px-3.5 sm:py-2.5 acostado:flex-col acostado:gap-1 acostado:p-1.5"
     >
       <button
         type="button"
@@ -581,19 +581,19 @@ export function Sala() {
           ))}
         </div>
       </MenuMas>
-      <span aria-hidden="true" className="h-7 w-px bg-borde" />
+      <span aria-hidden="true" className="h-7 w-px bg-borde acostado:hidden" />
       {/* En celular no cabe: está en «Más opciones». */}
       <button
         type="button"
         onClick={alternarSilencio}
         aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
         title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
-        className={`${claseBoton} max-sm:hidden ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
+        className={`${claseBoton} max-sm:hidden acostado:hidden ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
       >
         {icono(<path d={silenciado ? RUTA_SIN_SONIDO : RUTA_SONIDO} />)}
       </button>
 
-      <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16`}>
+      <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16 acostado:w-10`}>
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
     </div>
@@ -601,8 +601,8 @@ export function Sala() {
 
   return (
     // En computador la sala ocupa justo la pantalla. En celular se desplaza (Figma M07): video de alto fijo, panel con alto
-    // suficiente para leer y la barra de controles pegada abajo.
-    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none max-lg:overflow-y-auto lg:overflow-hidden">
+    // suficiente para leer y la barra de controles pegada abajo (o a la derecha, si está en horizontal).
+    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none max-lg:overflow-y-auto lg:overflow-hidden acostado:pr-[3.75rem]">
       <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
         <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
@@ -786,8 +786,8 @@ export function Sala() {
               <section
                 id="panel-sala"
                 aria-label="Chat y participantes"
-                className={`flex min-h-0 flex-col overflow-hidden transition-[width,margin,padding,visibility] duration-300 ease-in-out max-lg:mt-3 max-lg:[&_*]:scroll-mb-24 lg:-my-3 lg:flex-none lg:py-3 ${
-                  panelVisible ? "visible flex-[1_0_max(22.5rem,min(30rem,100dvh-7rem))] lg:-mr-3 lg:ml-1 lg:w-[calc(26rem+1.5rem)] lg:px-3" : "invisible max-lg:hidden lg:w-0"
+                className={`flex min-h-0 flex-col overflow-hidden transition-[width,margin,padding,visibility] duration-300 ease-in-out max-lg:mt-3 max-lg:[&_*]:scroll-mb-24 acostado:[&_*]:scroll-mb-4 lg:-my-3 lg:flex-none lg:py-3 ${
+                  panelVisible ? "visible flex-[1_0_max(22.5rem,min(30rem,100dvh-7rem))] acostado:flex-[1_0_calc(100dvh-1rem)] lg:-mr-3 lg:ml-1 lg:w-[calc(26rem+1.5rem)] lg:px-3" : "invisible max-lg:hidden lg:w-0"
                 }`}
               >
                 {/* El contenido conserva su ancho y se desliza: entra tirando hacia la izquierda y sale hacia la derecha. */}
@@ -888,8 +888,8 @@ export function Sala() {
               </section>
 
               {/* En celular la barra queda pegada abajo. Al ser «sticky» ocupa su propio lugar al final (más 16 px de margen):
-                  nada queda escondido detrás, aunque la barra cambie de alto. */}
-              <div className="pointer-events-none sticky bottom-0 z-20 mt-4 flex shrink-0 justify-center pb-2 *:pointer-events-auto lg:hidden">
+                  nada queda escondido detrás, aunque la barra cambie de alto. En horizontal va a la derecha, en el margen que le deja <main>. */}
+              <div className="pointer-events-none sticky bottom-0 z-20 mt-4 flex shrink-0 justify-center pb-2 *:pointer-events-auto lg:hidden acostado:fixed acostado:inset-y-0 acostado:right-1.5 acostado:mt-0 acostado:items-center acostado:pb-0">
                 {barraControles}
               </div>
             </div>

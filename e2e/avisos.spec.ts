@@ -14,6 +14,7 @@ import {
   erroresConsola,
   esperarPantallaDe,
   esperarVideosRemotos,
+  fila,
   type Participante,
 } from "./ayudas";
 
@@ -126,7 +127,33 @@ test.describe.serial("Avisos, presentación y celular", () => {
     await expect(casilla(c, a).getByTitle(a.username, { exact: true })).toBeVisible();
   });
 
-  test("4. sin errores en la consola", () => {
+  test("4. en celular horizontal la barra no tapa nada, y a 360 px los nombres se leen completos", async () => {
+    await botonCompartir(b).click();
+    await esperarPantallaDe(c, b);
+    await c.pagina.setViewportSize({ width: 812, height: 375 });
+    const barra = (await c.pagina.getByRole("toolbar", { name: "Controles de la sala" }).boundingBox())!;
+    expect(barra.y).toBeGreaterThanOrEqual(0);
+    expect(barra.y + barra.height).toBeLessThanOrEqual(375);
+
+    await c.pagina.getByRole("tab", { name: /^Participantes/ }).click();
+    for (const zona of [casilla(c, b), c.pagina.locator("#panel-sala"), c.pagina.locator("main > header button").last()]) {
+      const caja = (await zona.boundingBox())!;
+      expect(caja.x + caja.width).toBeLessThanOrEqual(barra.x);
+    }
+    // El menú se abre hacia la izquierda, completo a la vista.
+    await c.pagina.getByRole("button", { name: "Más opciones" }).click();
+    await expect(c.pagina.getByRole("button", { name: "Silenciar a los demás" })).toBeInViewport({ ratio: 1 });
+    await expect(c.pagina.getByRole("button", { name: "Atajos de teclado" })).toBeInViewport({ ratio: 1 });
+    await expect(c.pagina.getByRole("group", { name: "Reacciones" })).toBeInViewport({ ratio: 1 });
+    await c.pagina.keyboard.press("Escape");
+
+    await c.pagina.setViewportSize({ width: 360, height: 640 });
+    const cortado = await fila(c, b).getByText(b.username, { exact: true }).evaluate((nombre) => nombre.scrollWidth > nombre.clientWidth);
+    expect(cortado).toBe(false);
+    await botonDejar(b).click();
+  });
+
+  test("5. sin errores en la consola", () => {
     expect(erroresConsola).toEqual([]);
   });
 });
