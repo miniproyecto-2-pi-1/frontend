@@ -29,7 +29,29 @@ export interface PantallaE2E {
   elegir?: () => void; // con «esperar»: la persona por fin elige una pantalla
   pista?: MediaStreamTrack;
 }
-export type VentanaE2E = Window & { pantallaE2E: PantallaE2E };
+export type VentanaE2E = Window & { pantallaE2E: PantallaE2E; flujosE2E: Map<RTCPeerConnection, Set<MediaStream>>; socketsE2E: WebSocket[] };
+
+// Anota los MediaStream que llegan por cada conexión, para contar las pistas que de verdad se están recibiendo, y los
+// WebSocket abiertos, para poder cortar la conexión con el servidor de tiempo real.
+export function registrarConexiones() {
+  const flujos = new Map<RTCPeerConnection, Set<MediaStream>>();
+  (window as unknown as VentanaE2E).flujosE2E = flujos;
+  window.RTCPeerConnection = class extends RTCPeerConnection {
+    constructor(configuracion?: RTCConfiguration) {
+      super(configuracion);
+      flujos.set(this, new Set());
+      this.addEventListener("track", (e) => e.streams.forEach((flujo) => flujos.get(this)!.add(flujo)));
+    }
+  };
+  const sockets: WebSocket[] = [];
+  (window as unknown as VentanaE2E).socketsE2E = sockets;
+  window.WebSocket = class extends WebSocket {
+    constructor(url: string | URL, protocolos?: string | string[]) {
+      super(url, protocolos);
+      if (String(url).includes("socket.io")) sockets.push(this);
+    }
+  };
+}
 
 export function prepararPantalla() {
   const control: PantallaE2E = { siguiente: "normal" };
@@ -50,6 +72,7 @@ export const alAbrirSelector = (p: Participante, siguiente: PantallaE2E["siguien
 export async function ingresar(browser: Browser, n: number): Promise<Participante> {
   const contexto = await browser.newContext({ permissions: ["camera", "microphone"] });
   await contexto.addInitScript(prepararPantalla);
+  await contexto.addInitScript(registrarConexiones);
   const pagina = await contexto.newPage();
   // Errores de la consola: al final no debe haber ninguno. (Sin el texto completo: podría traer datos de la cuenta.)
   pagina.on("console", (m) => m.type() === "error" && erroresConsola.push(`Navegador ${n}: ${m.text().slice(0, 200)}`));
@@ -102,7 +125,7 @@ export async function esperarVideoDe(p: Participante, de: Participante) {
     .toBe(true);
 }
 
-// Ancho / alto del video que se ve en la casilla de «de»; 0 si no hay o todavía no llegan cuadros.
+// Ancho / alto del video principal de la casilla de «de» (la pantalla, si presenta; si no, la cámara); 0 si no hay o todavía no llegan cuadros.
 export const proporcion = (p: Participante, de: Participante) =>
   casilla(p, de)
     .locator("video")
@@ -113,18 +136,35 @@ export const proporcion = (p: Participante, de: Participante) =>
 export const botonCompartir = (p: Participante) => p.pagina.getByRole("button", { name: "Compartir pantalla", exact: true });
 export const botonDejar = (p: Participante) => p.pagina.getByRole("button", { name: "Dejar de compartir pantalla" });
 
+// Cámara en pequeño de quien presenta, sobre su pantalla.
+export const miniatura = (tarjeta: Locator): Locator => tarjeta.locator("[data-miniatura-camara]");
+
+// Cuántas pistas de video de «de» le llegan a «p» por su conexión, y cuántas se muestran en su casilla con imagen.
+export const pistasDeVideo = (p: Participante, de: Participante): Promise<{ recibidas: number; visibles: number }> =>
+  casilla(p, de).evaluate((tarjeta) => {
+    const videos = [...tarjeta.querySelectorAll("video")];
+    const mostradas = videos.flatMap((v) => (v.srcObject as MediaStream | null)?.getVideoTracks() ?? []);
+    const conexiones = [...(window as unknown as VentanaE2E).flujosE2E.entries()].filter(([pc]) => pc.connectionState !== "closed");
+    const pistas = conexiones.map(([, flujos]) => [...flujos].flatMap((f) => f.getVideoTracks())).find((lista) => mostradas.some((m) => lista.includes(m)));
+    return { recibidas: new Set(pistas).size, visibles: videos.filter((v) => v.videoWidth > 0 && !v.paused).length };
+  });
+
 // «p» ve la pantalla de «de»: etiqueta, nombre accesible, primer lugar y video 16:9 que no se recorta.
 export async function esperarPantallaDe(p: Participante, de: Participante) {
   await expect(casilla(p, de)).toHaveAccessibleName(/presentando su pantalla/);
   await expect(casilla(p, de)).toContainText("Presentando");
   await expect(p.pagina.getByRole("list", { name: "Personas en la sala" }).getByRole("listitem").first()).toHaveAccessibleName(new RegExp(`^Video de ${de.username},`));
   await expect.poll(() => proporcion(p, de)).toBeGreaterThan(1.6);
-  expect(await casilla(p, de).locator("video").evaluate((v) => getComputedStyle(v).objectFit)).toBe("contain");
+  // Más de 400 px de ancho: es la pantalla y no la cámara reducida (320 × 180). Se espera porque quien entra tarde puede
+  // ver la cámara un instante, hasta que le llega el aviso de cuál stream es la pantalla.
+  await expect.poll(() => casilla(p, de).locator("video").first().evaluate((v) => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(400);
+  expect(await casilla(p, de).locator("video").first().evaluate((v) => getComputedStyle(v).objectFit)).toBe("contain");
 }
 
 // «p» ve otra vez la cámara de «de» (4:3) y ya no dice que presenta.
 export async function esperarCamaraDe(p: Participante, de: Participante) {
   await expect(casilla(p, de)).not.toContainText("Presentando");
+  await expect(casilla(p, de).locator("video")).toHaveCount(1);
   await expect.poll(() => proporcion(p, de)).toBeLessThan(1.5);
   await esperarVideoDe(p, de);
 }
@@ -132,6 +172,15 @@ export async function esperarCamaraDe(p: Participante, de: Participante) {
 // Fila de «de» en la Lista de Participantes de «p». Sirve aunque la pestaña abierta sea la del chat.
 export const fila = (p: Participante, de: Participante): Locator =>
   p.pagina.locator('ul[aria-label="Personas en línea"] > li').filter({ hasText: de.username });
+
+// Cajas de los avisos de la sala, de arriba abajo (no incluye los que solo se anuncian).
+export const cajasDeAvisos = (p: Participante) =>
+  p.pagina.locator("[data-pila-avisos] [data-aviso]").evaluateAll((avisos) =>
+    avisos.map((aviso) => {
+      const { top, bottom, left, right } = aviso.getBoundingClientRect();
+      return { top, bottom, left, right, texto: aviso.textContent ?? "" };
+    }),
+  );
 
 // Un anuncio para el lector de pantalla dentro de la región aria-live de la sala.
 export const anuncio = (p: Participante, texto: string): Locator => p.pagina.locator('[role="status"][aria-live="polite"] p', { hasText: texto });

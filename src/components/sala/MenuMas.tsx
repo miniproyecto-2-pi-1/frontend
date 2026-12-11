@@ -9,7 +9,8 @@ export interface OpcionMas {
   alElegir: (boton: HTMLButtonElement | null) => void;
 }
 
-// Botón «Más opciones» de la barra de controles. El panel se abre hacia arriba, porque la barra va abajo.
+// Botón «Más opciones» de la barra de controles. El panel se abre hacia arriba, porque la barra va abajo; en celular horizontal, hacia la
+// izquierda, porque va a la derecha.
 export function MenuMas({ opciones, alerta = false, className, children }: { opciones: OpcionMas[]; alerta?: boolean; className: string; children?: ReactNode }) {
   const menu = useDesplegable("");
 
@@ -19,7 +20,7 @@ export function MenuMas({ opciones, alerta = false, className, children }: { opc
         {...menu.propsBoton}
         aria-label="Más opciones"
         title="Más opciones"
-        className={`${className} ${menu.abierto ? "bg-principal-suave text-enlace" : "bg-sala-campo text-texto hover:bg-principal-suave"} ${alerta ? "max-sm:bg-error-fondo max-sm:text-error" : ""}`}
+        className={`${className} ${menu.abierto ? "bg-principal-suave text-enlace" : "bg-sala-campo text-texto hover:bg-principal-suave"} ${alerta ? "max-sm:bg-error-fondo max-sm:text-error acostado:bg-error-fondo acostado:text-error" : ""}`}
       >
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
           <circle cx="5" cy="12" r="1.8" />
@@ -29,12 +30,12 @@ export function MenuMas({ opciones, alerta = false, className, children }: { opc
       </button>
       <div
         {...menu.propsPanel}
-        className="absolute bottom-full left-1/2 z-30 mb-4 w-72 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 rounded-2xl bg-sala-tarjeta p-2 text-texto shadow-[0_10px_34px_rgba(80,50,160,0.3)] ring-1 ring-borde max-sm:-translate-x-[60%]"
+        className="absolute bottom-full left-1/2 z-30 mb-4 w-72 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 rounded-2xl bg-sala-tarjeta p-2 text-texto shadow-[0_10px_34px_rgba(80,50,160,0.3)] ring-1 ring-borde max-sm:-translate-x-[60%] acostado:bottom-0 acostado:left-auto acostado:right-full acostado:mb-0 acostado:mr-3 acostado:translate-x-0"
       >
         {children}
         <ul className="flex flex-col gap-0.5">
           {opciones.map((opcion) => (
-            <li key={opcion.texto} className={opcion.soloCelular ? "sm:hidden" : ""}>
+            <li key={opcion.texto} className={opcion.soloCelular ? "sm:hidden acostado:block" : ""}>
               <button
                 type="button"
                 onClick={() => {

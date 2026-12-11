@@ -20,6 +20,8 @@ import {
   esperarVideoDe,
   esperarVideosRemotos,
   fila,
+  miniatura,
+  pistasDeVideo,
   volumenRecibido,
 } from "./ayudas";
 
@@ -99,11 +101,11 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     }
   });
 
-  test("6. al compartir la pantalla los otros dos la ven en lugar de la cámara", async () => {
+  test("6. al compartir la pantalla los otros dos la ven, con la cámara de quien presenta en pequeño", async () => {
     await b.pagina.getByRole("button", { name: "Compartir pantalla", exact: true }).click();
     for (const p of [a, c]) {
       // Se anuncia sin mover el foco y queda un aviso fijo.
-      await expect(p.pagina.getByRole("status").filter({ hasText: `${b.username} empezó a presentar` })).toBeVisible();
+      await expect(anuncio(p, `${b.username} empezó a presentar`)).toHaveCount(1);
       await expect(p.pagina.getByText(`${b.username} está presentando su pantalla`, { exact: true })).toBeVisible();
     }
     for (const p of [a, c]) await esperarPantallaDe(p, b);
@@ -111,14 +113,30 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     // El botón cambia sin perder el foco, y mi propia pantalla no va en espejo.
     await expect(botonDejar(b)).toBeFocused();
     await expect(botonDejar(b)).toHaveAttribute("aria-pressed", "true");
-    const propia = b.pagina.getByRole("listitem", { name: /\(tú\), presentando su pantalla/ }).locator("video");
-    expect(await propia.evaluate((v) => getComputedStyle(v).scale)).toBe("none");
+    const propia = b.pagina.getByRole("listitem", { name: /\(tú\), presentando su pantalla, cámara encendida/ });
+    expect(await propia.locator("video").first().evaluate((v) => getComputedStyle(v).scale)).toBe("none");
+    // Mi cámara en pequeño sí va en espejo; la de otra persona, no.
+    expect(await miniatura(propia).locator("video").evaluate((v) => getComputedStyle(v).scale)).toBe("-1 1");
+
+    // A los demás les llegan las dos pistas de video: la pantalla y la cámara, reducida y en la esquina.
+    for (const p of [a, c]) {
+      await expect.poll(() => pistasDeVideo(p, b)).toEqual({ recibidas: 2, visibles: 2 });
+      await expect(casilla(p, b)).toHaveAccessibleName(/presentando su pantalla, cámara encendida/);
+      const pequena = miniatura(casilla(p, b));
+      await expect(pequena).toHaveAttribute("aria-hidden", "true");
+      expect(await pequena.locator("video").evaluate((v) => getComputedStyle(v).scale)).toBe("none");
+      await expect.poll(() => pequena.locator("video").evaluate((v) => (v as HTMLVideoElement).videoWidth)).toBeLessThanOrEqual(320);
+      const [tarjeta, caja] = [(await casilla(p, b).boundingBox())!, (await pequena.boundingBox())!];
+      expect([caja.width, caja.height]).toEqual([160, 90]);
+      expect(tarjeta.x + tarjeta.width - (caja.x + caja.width)).toBeLessThan(20);
+      expect(tarjeta.y + tarjeta.height - (caja.y + caja.height)).toBeLessThan(20);
+    }
 
     // A los demás se les dice quién comparte, también en la Lista de Participantes.
     for (const p of [a, c]) {
       await expect(fila(p, b)).toContainText("Presentando su pantalla");
       await expect(botonCompartir(p)).toHaveAttribute("aria-disabled", "true");
-      await expect(botonCompartir(p)).toHaveAccessibleDescription(`${b.username} está presentando su pantalla. Espera a que termine.`);
+      await expect(botonCompartir(p)).toHaveAccessibleDescription(`${b.username} está compartiendo su pantalla`);
     }
   });
 
@@ -126,6 +144,14 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     await b.pagina.getByRole("button", { name: "Apagar cámara" }).click();
     await expect(casilla(a, b)).toHaveAccessibleName(/presentando su pantalla, cámara apagada/);
     await esperarPantallaDe(a, b);
+    for (const p of [a, c]) await expect(miniatura(casilla(p, b))).toHaveCount(0); // sin cámara no hay recuadro
+
+    // Encenderla mientras comparte trae el recuadro; se vuelve a apagar para detener sin cámara.
+    await b.pagina.getByRole("button", { name: "Encender cámara" }).click();
+    for (const p of [a, c]) await expect.poll(() => pistasDeVideo(p, b)).toEqual({ recibidas: 2, visibles: 2 });
+    await esperarPantallaDe(a, b);
+    await b.pagina.getByRole("button", { name: "Apagar cámara" }).click();
+    for (const p of [a, c]) await expect(miniatura(casilla(p, b))).toHaveCount(0);
 
     await botonDejar(b).click();
     for (const p of [a, c]) {
@@ -136,14 +162,19 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     for (const p of [a, c]) await esperarCamaraDe(p, b);
   });
 
-  test("8. al detener desde la aplicación o desde el navegador vuelve la cámara", async () => {
+  test("8. al detener desde la aplicación o desde el navegador queda solo la cámara, como estaba", async () => {
     await botonCompartir(b).click();
     for (const p of [a, c]) await esperarPantallaDe(p, b);
     await botonDejar(b).click();
     for (const p of [a, c]) {
       await expect(p.pagina.getByRole("status").filter({ hasText: `${b.username} dejó de presentar` })).toBeVisible();
     }
-    for (const p of [a, c]) await esperarCamaraDe(p, b);
+    for (const p of [a, c]) {
+      await esperarCamaraDe(p, b);
+      await expect.poll(() => pistasDeVideo(p, b)).toEqual({ recibidas: 1, visibles: 1 });
+      // Vuelve a su tamaño de antes (la cámara falsa es de 640 × 480).
+      await expect.poll(() => casilla(p, b).locator("video").evaluate((v) => (v as HTMLVideoElement).videoWidth)).toBe(640);
+    }
 
     // «Dejar de compartir» del navegador: termina la pista y avisa con «ended».
     await botonCompartir(b).click();
@@ -207,7 +238,8 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     await expect(fila(c, b)).toContainText("Micrófono apagado");
     await expect(fila(c, a)).toContainText("Presentando su pantalla");
     await esperarPantallaDe(c, a);
-    await expect(botonCompartir(c)).toHaveAccessibleDescription(new RegExp(`^${a.username} está presentando`));
+    await expect.poll(() => pistasDeVideo(c, a)).toEqual({ recibidas: 2, visibles: 2 }); // la pantalla y la cámara
+    await expect(botonCompartir(c)).toHaveAccessibleDescription(`${a.username} está compartiendo su pantalla`);
 
     // Si quien presenta se va, termina la presentación para todos.
     await b.pagina.getByRole("button", { name: "Encender micrófono" }).click();
@@ -251,9 +283,13 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
   });
 
   test("11. quien no tiene cámara también puede compartir su pantalla", async () => {
-    // C entró sin cámara ni micrófono: no hay pista que reemplazar, así que se agrega y se renegocia.
+    // C entró sin cámara ni micrófono: no hay pista que reemplazar, así que solo se envía la pantalla.
     await botonCompartir(c).click();
-    for (const p of [a, b]) await esperarPantallaDe(p, c);
+    for (const p of [a, b]) {
+      await esperarPantallaDe(p, c);
+      expect(await pistasDeVideo(p, c)).toEqual({ recibidas: 1, visibles: 1 }); // solo la pantalla
+      await expect(miniatura(casilla(p, c))).toHaveCount(0);
+    }
     await botonDejar(c).click();
     for (const p of [a, b]) {
       await expect(casilla(p, c)).not.toContainText("Presentando");
@@ -261,7 +297,37 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
     }
   });
 
-  test("12. sin errores en la consola durante toda la prueba", () => {
+  test("12. si se cae la conexión de quien presenta, al volver los demás reciben otra vez la pantalla y la cámara", async () => {
+    await botonCompartir(b).click();
+    for (const p of [a, c]) await esperarPantallaDe(p, b);
+    const conexiones = () => b.pagina.evaluate(() => (window as unknown as VentanaE2E).flujosE2E.size);
+    const antes = await conexiones();
+    await b.pagina.evaluate(() => (window as unknown as VentanaE2E).socketsE2E.forEach((s) => s.close()));
+    await expect.poll(conexiones).toBe(antes + 2); // una conexión nueva con cada uno
+    for (const p of [a, c]) {
+      await esperarPantallaDe(p, b);
+      await expect.poll(() => pistasDeVideo(p, b)).toEqual({ recibidas: 2, visibles: 2 });
+    }
+    await botonDejar(b).click();
+    for (const p of [a, c]) await esperarCamaraDe(p, b);
+  });
+
+  test("13. si no llega el aviso de cuál stream es la pantalla, se muestra el último recibido", async () => {
+    await b.pagina.evaluate(() => {
+      RTCDataChannel.prototype.send = () => {
+        throw new Error("Canal de datos no disponible (prueba)");
+      };
+    });
+    await botonCompartir(b).click();
+    for (const p of [a, c]) {
+      await esperarPantallaDe(p, b);
+      await expect.poll(() => pistasDeVideo(p, b)).toEqual({ recibidas: 2, visibles: 2 });
+    }
+    await botonDejar(b).click();
+    for (const p of [a, c]) await esperarCamaraDe(p, b);
+  });
+
+  test("14. sin errores en la consola durante toda la prueba", () => {
     expect(erroresConsola).toEqual([]);
   });
 });

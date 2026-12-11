@@ -6,12 +6,11 @@ import { OpcionesPersona } from "./OpcionesPersona";
 import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
 
-// Ícono de la lista con su texto: «micrófono apagado» no se distingue solo por el color, también va tachado.
+// Ícono de la lista. El estado también está escrito bajo el nombre, así que el dibujo no se lee dos veces.
 function Estado({ tipo, texto, className }: { tipo: Parameters<typeof IconoMedio>[0]["tipo"]; texto: string; className: string }) {
   return (
-    <span title={texto} className={`grid size-7 place-items-center rounded-full ${className}`}>
+    <span aria-hidden="true" title={texto} className={`grid size-7 place-items-center rounded-full ${className}`}>
       <IconoMedio tipo={tipo} />
-      <span className="sr-only">{texto}.</span>
     </span>
   );
 }
@@ -85,6 +84,19 @@ export function ListaPersonas({
     });
   }
 
+  // «Tú · Presentando su pantalla · Cámara encendida · Micrófono apagado», o «Solo en el chat».
+  const textoEstado = ({ uid, estado }: (typeof visibles)[number]) =>
+    [
+      uid === miUid && "Tú",
+      volumenes[uid] === 0 && estado.medios && "Silenciado para ti",
+      estado.presentando && (uid === miUid ? "Presentando tu pantalla" : "Presentando su pantalla"),
+      estado.medios && `Cámara ${estado.medios.camara ? "encendida" : "apagada"}`,
+      estado.medios && `Micrófono ${estado.medios.microfono ? "encendido" : "apagado"}`,
+      !estado.medios && (estado.soloChat ? "Solo en el chat" : "En línea"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
   const puedeAbrir = (p: (typeof visibles)[number]) =>
     p.uid !== miUid && (Boolean(p.acciones) || (alCambiarVolumen !== undefined && p.estado.medios !== undefined));
 
@@ -109,7 +121,7 @@ export function ListaPersonas({
         />
       </div>
 
-      <div ref={zona} className="barra-fina mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+      <div ref={zona} className="barra-fina mt-3 min-h-0 flex-1 overflow-y-auto pr-1 lg:overscroll-contain">
       {encabezado}
       <h2 className="mb-1 mt-1 px-2 text-xs font-bold uppercase tracking-wider text-suave">En línea · {visibles.length}</h2>
 
@@ -122,8 +134,9 @@ export function ListaPersonas({
               <span aria-hidden="true" className="absolute -bottom-px -right-px size-3 rounded-full border-[2.5px] border-sala-tarjeta bg-exito" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="truncate font-bold">{p.username}</span>
+              {/* Si no caben juntos, la etiqueta baja a otra línea en vez de cortar el nombre. */}
+              <span className="flex flex-wrap items-center gap-x-2">
+                <span className="max-w-full truncate font-bold">{p.username}</span>
                 {rolDe(p.uid) && (
                   <span
                     className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
@@ -134,11 +147,7 @@ export function ListaPersonas({
                   </span>
                 )}
               </span>
-              <span className="block text-sm text-suave">
-                {p.uid === miUid ? "Tú · " : ""}
-                {volumenes[p.uid] === 0 && p.estado.medios ? "Silenciado para ti · " : ""}
-                {p.estado.presentando ? "Presentando su pantalla" : p.estado.soloChat ? "Solo en el chat" : "En línea"}
-              </span>
+              <span className="block text-xs leading-snug text-suave">{textoEstado(p)}</span>
             </span>
             {manos.includes(p.uid) && (
               <span title="Mano levantada" className="shrink-0 rounded-md bg-[#fde68a] px-1.5 py-0.5 text-xs font-bold text-[#2b2833]">

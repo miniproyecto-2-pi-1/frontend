@@ -117,7 +117,7 @@ consola. Se conectan por WebRTC dentro de la misma pestaña y envían un dibujo:
 | En la consola | Qué hace |
 | --- | --- |
 | `salonMock.video("Ana", { camara: true, microfono: false })` | Ana entra a la videollamada o cambia su estado |
-| `salonMock.presenta("Ana")` / `salonMock.presenta("Ana", false)` | Ana empieza o deja de compartir su pantalla |
+| `salonMock.presenta("Ana")` / `salonMock.presenta("Ana", false)` | Ana empieza o deja de compartir su pantalla (su cámara sigue, en un segundo stream) |
 | `salonMock.entra("Juan")` / `salonMock.sale("Juan")` | Juan entra (solo al chat) o sale de la sala |
 | `salonMock.videollamadaLlena(true)` | La próxima entrada responde que la videollamada está llena |
 
@@ -138,10 +138,19 @@ El estado se calcula en un solo lugar (`src/components/sala/estadoPersona.ts`) p
 1. El navegador abre su selector (`getDisplayMedia`, sin audio). Si se cancela, no cambia nada.
 2. Se pide el turno al servidor con `pantalla:estado`. **Solo una persona comparte a la vez**: si otra ya lo hace, se
    muestra quién es y la captura se suelta.
-3. Con el turno, la pista de la pantalla reemplaza a la de la cámara en cada conexión (`replaceTrack`, sin renegociar).
-   Si no había video que reemplazar (cámara apagada al entrar o sin permiso), se agrega con `addTrack` y se renegocia.
-4. Al detener, desde la aplicación o desde el botón del navegador, vuelve la cámara si está encendida. Encenderla o
-   apagarla mientras se comparte no quita la pantalla.
+3. Con el turno, la pantalla se agrega a cada conexión como un **segundo `MediaStream`** (`addStream`, que renegocia).
+   La cámara no se toca: solo baja a unos 320 × 180 y 15 fps (`applyConstraints`), porque se verá en pequeño.
+4. Al detener, desde la aplicación o desde el botón del navegador, se quita ese stream (`removeStream`) y la cámara
+   vuelve a su calidad de antes. Encenderla o apagarla mientras se comparte no afecta la pantalla.
+
+Los demás ven la pantalla completa y, en la esquina inferior derecha, la cámara de quien presenta en pequeño
+(160 × 90 en computador, 96 × 54 en celular). Con la cámara apagada no hay recuadro. El criterio de aceptación pedía
+solo la pantalla: mostrar ambas es una decisión del equipo.
+
+**Cómo se sabe cuál video es la pantalla:** el id de un `MediaStream` viaja en el SDP (`msid`) y llega igual al otro
+lado. Quien presenta manda el de su pantalla por el canal de datos de la conexión, `{ "tipo": "pantalla", "streamId" }`,
+a cada par al compartir y cada vez que se abre una conexión nueva. El backend no interviene. Si en 2 segundos no llega,
+se toma como pantalla el último stream de video recibido.
 
 La imagen va directo entre los navegadores; el servidor solo avisa quién comparte. Quien llega tarde lo sabe por
 `pares[].pantalla`, en la respuesta de `webrtc:entrar`. Si se cae la conexión mientras se comparte, al volver se pide el
@@ -150,6 +159,21 @@ turno otra vez.
 **Navegadores:** Chrome, Edge, Firefox y Safari de computador, en `https` o `localhost`. Los navegadores de
 **celular** no permiten compartir la pantalla: ahí el botón queda deshabilitado y lo explica, pero sí se ve la pantalla
 de los demás.
+
+## Avisos y sala en celular
+
+Todos los avisos salen en **una sola pila**, arriba al centro del video (`src/components/sala/AvisosSala.tsx`):
+
+1. Los **fijos** van primero y empujan el video hacia abajo: «Estás presentando tu pantalla», sin cámara ni micrófono,
+   quién presenta y quién quiere entrar.
+2. Los **temporales** van debajo, en orden de llegada y máximo 3: si llega otro, se va el más viejo.
+
+Están en la misma columna con 8 px entre sí, así que no pueden taparse. Lo que ya se ve de otra forma (un micrófono
+apagado, una reacción) es de tipo `anuncio`: no ocupa lugar y solo lo lee el lector de pantalla.
+
+En celular la sala se desplaza: el video tiene alto fijo, el chat al menos 360 px y la barra de controles queda pegada
+abajo. Al abrirse el teclado, el campo del chat se trae a la vista. En horizontal la barra pasa al lado derecho, para no
+tapar la presentación ni el panel (variante `acostado` en `src/index.css`).
 
 ## Herramientas de la sala
 
@@ -208,19 +232,23 @@ cuentas de prueba, crea una sala y comprueba:
 3. Al apagar la cámara los demás ven el avatar, y al encenderla otra vez el video.
 4. Al silenciar el micrófono los demás ven el estado, oyen el anuncio y deja de llegarles sonido (US-13).
 5. Quien sale desaparece para los otros dos.
-6. Al compartir la pantalla (US-14), los otros dos la ven completa, en primer lugar y con la etiqueta «Presentando».
-7. Apagar la cámara mientras se comparte no quita la pantalla; al detener se aplica el estado de la cámara.
-8. Al detener desde la aplicación o desde el navegador vuelve la cámara.
+6. Al compartir la pantalla (US-14), los otros dos reciben dos pistas de video: ven la pantalla completa, en primer
+   lugar y con la etiqueta «Presentando», y la cámara de quien presenta en la esquina.
+7. Apagar la cámara mientras se comparte quita el recuadro y no la pantalla; al detener se aplica el estado de la cámara.
+8. Al detener desde la aplicación o desde el navegador queda una sola pista: la cámara, en su tamaño de antes.
 9. Cancelar el selector no cambia nada, y un segundo intento de compartir recibe el error del servidor.
-10. Quien entra tarde ve la pantalla compartida y los micrófonos silenciados.
-11. Quien no tiene cámara también puede compartir su pantalla.
-12. No hay errores en la consola.
+10. Quien entra tarde recibe la pantalla y la cámara de quien presenta, y ve los micrófonos silenciados.
+11. Quien no tiene cámara también puede compartir su pantalla: se envía solo la pantalla.
+12. Si se cae la conexión de quien presenta, al volver los demás reciben otra vez la pantalla y la cámara.
+13. Si no llega el aviso de cuál stream es la pantalla, se muestra el último recibido.
+14. No hay errores en la consola.
 
 Chrome no muestra el selector de pantalla en las pruebas: entrega una pantalla falsa. Cancelarlo y el botón «Dejar de
 compartir» del navegador se simulan en la prueba; con una pantalla real se revisan a mano.
 
 Eso está en `e2e/videollamada.spec.ts`. En `e2e/sala.spec.ts` se prueban las herramientas de la sala: quién habla,
-volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. En `e2e/moderacion.spec.ts`, las manos,
+volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. En `e2e/avisos.spec.ts`, la pila de
+avisos, la vista destacada al presentar y la sala en celular. En `e2e/moderacion.spec.ts`, las manos,
 las reacciones, las acciones del anfitrión, la expulsión y la sala de espera. Las ayudas comunes están en `e2e/ayudas.ts`.
 
 Al terminar elimina la sala de prueba.

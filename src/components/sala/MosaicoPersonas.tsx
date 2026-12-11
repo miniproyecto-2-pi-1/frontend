@@ -79,7 +79,12 @@ const CLASE_NOMBRE =
 const ANCHA = "(min-width: 1024px)";
 const POR_PAGINA = { ancha: 9, angosta: 6 };
 // Cuando alguien presenta o está fijado, su casilla se ve en todas las páginas y las flechas pasan a los demás.
-const POR_PAGINA_DESTACADA = { ancha: 4, angosta: 2 };
+const POR_PAGINA_DESTACADA = { ancha: 4, angosta: 3 };
+// Fila de los demás bajo la destacada: cada casilla ocupa 2 columnas, así una fila incompleta queda centrada.
+const INICIO_FILA = {
+  ancha: ["", "col-start-4", "col-start-3", "col-start-2", "col-start-1"],
+  angosta: ["", "col-start-3", "col-start-2", "col-start-1"],
+};
 
 function usePantallaAncha() {
   const [ancha, setAncha] = useState(() => window.matchMedia(ANCHA).matches);
@@ -193,18 +198,15 @@ export function MosaicoPersonas({
     claseOtras = "";
     if (enCuadricula === 0) {
       [columnas, filas] = ["grid-cols-1", "grid-rows-1"];
-    } else if (ancha) {
-      // En computador la destacada ocupa tres de cuatro columnas y los demás van en fila a la derecha.
-      columnas = "grid-cols-4";
-      filas = enCuadricula === 4 ? "grid-rows-4" : enCuadricula === 2 ? "grid-rows-2" : "grid-rows-3";
-      claseDestacada = "col-span-3 row-span-full";
-      if (enCuadricula === 1) claseOtras = "row-start-2 col-start-4"; // uno solo: a media altura
     } else {
-      columnas = enCuadricula === 1 ? "grid-cols-1" : "grid-cols-2";
-      filas = "grid-rows-[2fr_1fr]";
+      // La destacada va arriba, a todo el ancho, y los demás en una fila debajo (Figma D19 y M09).
+      columnas = ancha ? "grid-cols-8" : "grid-cols-6";
+      filas = ancha ? "grid-rows-[minmax(0,3fr)_minmax(0,1fr)]" : "grid-rows-[minmax(0,2fr)_minmax(0,1fr)]";
       claseDestacada = "col-span-full";
+      claseOtras = "col-span-2";
     }
   }
+  const inicioFila = destacada && total === 1 ? INICIO_FILA[ancha ? "ancha" : "angosta"][enCuadricula] : "";
 
   const tarjetaPersona = (persona: Persona) => {
     const esYo = persona.uid === miUid;
@@ -213,10 +215,13 @@ export function MosaicoPersonas({
     const presentando = persona === presenta;
     const esDestacada = persona === destacada;
     // Pantalla compartida: la mía, la de esa persona o la de otra pestaña mía.
-    const pantalla = presentando ? ((esYo && propios?.pantalla) || remotos.find((r) => r.uid === persona.uid && r.pantalla)?.flujo) : null;
+    const pantalla = presentando ? ((esYo && propios?.pantalla) || remotos.find((r) => r.uid === persona.uid && r.pantalla)?.flujoPantalla) : null;
     const flujoPantalla = pantalla?.getVideoTracks().length ? pantalla : null;
     const flujoRemoto = remoto?.camara && remoto.flujo?.getVideoTracks().length ? remoto.flujo : null;
     const conVideoPropio = Boolean(propios?.camara && propios.flujo);
+    const flujoCamara = conVideoPropio ? propios!.flujo : flujoRemoto;
+    // Quien presenta se sigue viendo, en pequeño, sobre su pantalla. Solo en grande: en una casilla chica la taparía.
+    const conMiniatura = Boolean(esDestacada && flujoPantalla && flujoCamara);
 
     // Si alguien está solo en el chat (o la videollamada no está disponible) no se inventa nada.
     const { medios: estado, soloChat } = estadoPersona(persona, { miUid, medios, remotos, enVideollamada });
@@ -241,9 +246,10 @@ export function MosaicoPersonas({
       .join(", ");
 
     const etiqueta = (
-      <span className="min-w-0 truncate">
+      // En una casilla angosta solo cabe el nombre: el estado ya está en los íconos de arriba y en el nombre accesible.
+      <span title={nombre} className="min-w-0 truncate">
         {nombre}
-        {detalle.length > 0 && <span className="font-normal opacity-90"> · {detalle.join(" · ")}</span>}
+        {detalle.length > 0 && <span className="hidden font-normal opacity-90 @min-[200px]:inline"> · {detalle.join(" · ")}</span>}
       </span>
     );
 
@@ -252,24 +258,34 @@ export function MosaicoPersonas({
     const puedeFijar = !esYo && alFijar !== undefined && personas.length > 1;
     const puedeAmpliar = esDestacada && PUEDE_PANTALLA_COMPLETA && Boolean(flujoPantalla || conVideoPropio || flujoRemoto);
     const botones = remoto?.conexion === "error" ? 0 : Number(puedeFijar) + Number(puedeAmpliar);
-    const claseNombre = `${CLASE_NOMBRE} ${["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]}`;
+    // Con la miniatura en la esquina, los botones van encima de ella y el nombre solo debe esquivar la miniatura.
+    const claseNombre = `${CLASE_NOMBRE} ${conMiniatura ? "max-w-[calc(100%-7.5rem)] sm:max-w-[calc(100%-8.25rem)] lg:max-w-[calc(100%-12.25rem)]" : ["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]} @max-[130px]:max-w-[calc(100%-1rem)]`;
 
     return (
       <li
         key={persona.uid}
         aria-label={etiquetaAccesible}
-        className={`relative grid h-full min-h-0 w-full place-items-center justify-self-center overflow-hidden rounded-xl border bg-principal-suave ${
-          remoto?.conexion === "error" ? "border-error" : presentando ? "border-principal" : "border-borde"
-        } ${esDestacada ? claseDestacada : claseOtras}`}
+        className={`@container relative grid h-full min-h-0 w-full place-items-center justify-self-center overflow-hidden rounded-xl bg-principal-suave ${
+          remoto?.conexion === "error" ? "border border-error" : presentando ? "border-2 border-principal" : "border border-borde"
+        } ${esDestacada ? claseDestacada : claseOtras} ${persona === enPagina[0] ? inicioFila : ""}`}
       >
         {flujoPantalla ? (
           <Video flujo={flujoPantalla} clase={CLASE_PANTALLA} />
-        ) : conVideoPropio ? (
-          <Video flujo={propios!.flujo!} clase={CLASE_PROPIO} />
-        ) : flujoRemoto ? (
-          <Video flujo={flujoRemoto} clase={CLASE_REMOTO} />
+        ) : flujoCamara ? (
+          <Video flujo={flujoCamara} clase={conVideoPropio ? CLASE_PROPIO : CLASE_REMOTO} />
         ) : (
           <Avatar nombre={persona.username} color={persona.avatar} className={enCuadricula >= 5 ? "size-10 text-sm lg:size-14 lg:text-xl" : "size-14 text-xl sm:size-16 sm:text-2xl"} />
+        )}
+
+        {/* Cámara de quien presenta. Es decorativa: el nombre accesible de la casilla ya dice «cámara encendida». */}
+        {conMiniatura && flujoCamara && (
+          <span
+            aria-hidden="true"
+            data-miniatura-camara
+            className="absolute bottom-2 right-2 z-[1] h-[54px] w-[96px] overflow-hidden rounded-[12px] border border-white/20 sm:bottom-3 sm:right-3 lg:h-[90px] lg:w-[160px]"
+          >
+            <Video flujo={flujoCamara} clase={conVideoPropio ? CLASE_PROPIO : CLASE_REMOTO} />
+          </span>
         )}
 
         {/* La reacción sube y se desvanece; el lector de pantalla la anuncia desde AvisosSala. */}
@@ -347,7 +363,12 @@ export function MosaicoPersonas({
         )}
 
         {botones > 0 && (
-          <span className="absolute bottom-2 right-2 z-[2] flex gap-1 sm:bottom-3 sm:right-3">
+          // En una casilla muy angosta el sitio es para el nombre; se puede fijar a esa persona al volver a la cuadrícula.
+          <span
+            className={`absolute right-2 z-[2] flex gap-1 @max-[130px]:hidden sm:right-3 ${
+              conMiniatura ? "bottom-[68px] sm:bottom-[72px] lg:bottom-[108px]" : "bottom-2 sm:bottom-3"
+            }`}
+          >
             {puedeFijar && (
               <BotonCasilla
                 texto={`Fijar a ${persona.username} en grande`}
