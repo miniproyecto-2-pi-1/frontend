@@ -1,6 +1,19 @@
 import { useId, useState } from "react";
 import { Avatar } from "../Avatar";
+import { estadoPersona, type MediosPropios } from "./estadoPersona";
+import { IconoMedio } from "./IconosMedios";
+import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
+
+// Ícono de la lista con su texto: «micrófono apagado» no se distingue solo por el color, también va tachado.
+function Estado({ tipo, texto, className }: { tipo: Parameters<typeof IconoMedio>[0]["tipo"]; texto: string; className: string }) {
+  return (
+    <span title={texto} className={`grid size-7 place-items-center rounded-full ${className}`}>
+      <IconoMedio tipo={tipo} />
+      <span className="sr-only">{texto}.</span>
+    </span>
+  );
+}
 
 // Personas que están en la sala ahora, con un buscador por nombre. Tú apareces primero.
 // Tipo de usuario de cada persona. Si se conoce al anfitrión, es Anfitrión o Invitado según su uid. Si todavía no se conoce
@@ -12,11 +25,18 @@ export function ListaPersonas({
   miUid,
   anfitrionUid,
   soyAnfitrion,
+  medios,
+  remotos = [],
+  enVideollamada = false,
 }: {
   personas: Persona[];
   miUid: string;
   anfitrionUid?: string;
   soyAnfitrion: boolean;
+  // Estado de cámara, micrófono y pantalla (US-13). «medios» es el mío, y solo cuenta si estoy en la videollamada.
+  medios?: MediosPropios;
+  remotos?: ParRemoto[];
+  enVideollamada?: boolean;
 }) {
   const rolDe = (uid: string): Rol => {
     if (anfitrionUid) return uid === anfitrionUid ? "Anfitrión" : "Invitado";
@@ -29,7 +49,8 @@ export function ListaPersonas({
   const texto = busqueda.trim().toLowerCase();
   const visibles = [...personas]
     .sort((a, b) => Number(b.uid === miUid) - Number(a.uid === miUid))
-    .filter((p) => p.username.toLowerCase().includes(texto));
+    .filter((p) => p.username.toLowerCase().includes(texto))
+    .map((p) => ({ ...p, estado: estadoPersona(p, { miUid, medios, remotos, enVideollamada }) }));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -74,8 +95,26 @@ export function ListaPersonas({
                   </span>
                 )}
               </span>
-              <span className="block text-sm text-suave">{p.uid === miUid ? "Tú · En línea" : "En línea"}</span>
+              <span className="block text-sm text-suave">
+                {p.uid === miUid ? "Tú · " : ""}
+                {p.estado.presentando ? "Presentando su pantalla" : p.estado.soloChat ? "Solo en el chat" : "En línea"}
+              </span>
             </span>
+            {p.estado.medios && (
+              <span className="flex shrink-0 gap-1">
+                {p.estado.presentando && <Estado tipo="pantalla" texto="Presentando" className="bg-principal text-white" />}
+                <Estado
+                  tipo={p.estado.medios.camara ? "camara" : "camaraApagada"}
+                  texto={p.estado.medios.camara ? "Cámara encendida" : "Cámara apagada"}
+                  className={p.estado.medios.camara ? "text-suave" : "bg-error-fondo text-error"}
+                />
+                <Estado
+                  tipo={p.estado.medios.microfono ? "microfono" : "microfonoApagado"}
+                  texto={p.estado.medios.microfono ? "Micrófono encendido" : "Micrófono apagado"}
+                  className={p.estado.medios.microfono ? "text-suave" : "bg-error-fondo text-error"}
+                />
+              </span>
+            )}
           </li>
         ))}
       </ul>

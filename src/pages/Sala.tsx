@@ -6,6 +6,7 @@ import { MenuAcciones } from "../components/MenuAcciones";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { AvisoSalaEliminada } from "../components/sala/AvisoSalaEliminada";
 import { AvisosSala } from "../components/sala/AvisosSala";
+import { BotonPantalla } from "../components/sala/BotonPantalla";
 import { ListaPersonas } from "../components/sala/ListaPersonas";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
@@ -207,9 +208,34 @@ export function Sala() {
     avisar(quedo === null ? "No pudimos encender la cámara." : quedo ? "Cámara encendida" : "Cámara apagada", 2000);
   }
 
+  // Compartir pantalla (US-14). En celular los navegadores no lo permiten: el botón lo explica.
+  const sePuedeCompartir = Boolean(navigator.mediaDevices?.getDisplayMedia);
+  const comparto = videollamada.pantalla !== null;
+  const presentador = videollamada.remotos.find((r) => r.pantalla);
+  const hayPantalla = comparto || presentador !== undefined;
+  const nombrePresentador = presentador?.uid === miUid ? "Tú, en otra pestaña," : presentador?.username;
+  const motivoSinPantalla = comparto
+    ? ""
+    : !sePuedeCompartir
+      ? "Este navegador no permite compartir la pantalla. Usa un computador."
+      : presentador
+        ? `${nombrePresentador} está presentando su pantalla. Espera a que termine.`
+        : videollamada.estado !== "dentro"
+          ? "Podrás compartir tu pantalla cuando entres a la videollamada."
+          : "";
+
+  // Confirma que empecé o terminé, también si lo detuve desde el botón del navegador.
+  const compartiaAntes = useRef(false);
+  useEffect(() => {
+    if (comparto !== compartiaAntes.current) avisar(comparto ? "Estás compartiendo tu pantalla" : "Dejaste de compartir tu pantalla", 2000);
+    compartiaAntes.current = comparto;
+  }, [comparto]);
+
+  const mediosPropios = { flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo", pantalla: videollamada.pantalla };
+
   const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
 
-  // Barra de controles flotante: micrófono, cámara, compartir (Sprint 5) y salir.
+  // Barra de controles flotante: micrófono, cámara, compartir pantalla y salir.
   // Silenciar a los demás: control de volumen que pide la accesibilidad (S4-C09). No afecta tu micrófono.
   const [silenciado, setSilenciado] = useState(false);
 
@@ -281,9 +307,14 @@ export function Sala() {
           ),
         )}
       </button>
-      <button type="button" disabled aria-label="Compartir pantalla (próximamente)" title="Compartir pantalla: llega en el siguiente sprint" className={`${claseBoton} cursor-not-allowed bg-sala-campo text-suave opacity-60`}>
-        {icono(<path d="M3 5h18v11H3ZM8 20h8M12 16v4" />)}
-      </button>
+      <BotonPantalla
+        compartiendo={comparto}
+        motivo={motivoSinPantalla}
+        alPulsar={comparto ? videollamada.dejarPantalla : () => void videollamada.compartirPantalla()}
+        className={claseBoton}
+      >
+        {icono(<path d={comparto ? "M3 5h18v11H3ZM8 20h8M12 16v4M9.5 8l5 5M14.5 8l-5 5" : "M3 5h18v11H3ZM8 20h8M12 16v4M12 13V8M9.5 10.5 12 8l2.5 2.5"} />)}
+      </BotonPantalla>
       <span aria-hidden="true" className="h-7 w-px bg-borde" />
       <button
         type="button"
@@ -302,6 +333,13 @@ export function Sala() {
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
     </div>
+  );
+
+  // Sin soporte, el motivo también queda a la vista junto a la barra (en un celular no hay «title»).
+  const notaSinSoporte = !sePuedeCompartir && (
+    <p aria-hidden="true" className="text-center text-xs text-suave">
+      {motivoSinPantalla}
+    </p>
   );
 
   return (
@@ -429,7 +467,7 @@ export function Sala() {
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
               <div
                 className={`relative flex min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 ${
-                  personas.length > 4
+                  personas.length > 4 || (hayPantalla && personas.length > 1)
                     ? "h-[52dvh] min-h-[16rem] max-h-[56dvh]"
                     : // con un mensaje dentro del cuadro (permisos o sala vacía) el celular necesita más alto
                       mostrarPermisos || mostrarInvitacion
@@ -439,7 +477,8 @@ export function Sala() {
               >
                 <div
                   className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20 ${
-                    personas.length > 4 ? "max-lg:pb-[5.75rem]" : ""
+                    // sitio para las flechas de página; cuando alguien presenta hay menos personas por página
+                    personas.length > 4 || (hayPantalla && personas.length > 3) ? "max-lg:pb-[5.75rem]" : ""
                   }`}
                 >
                   {mostrarPermisos && (
@@ -447,21 +486,28 @@ export function Sala() {
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />
                       </svg>
-                      <span className="min-w-0 flex-1 basis-48">
+                      <span className="min-w-0 flex-1 basis-0 lg:basis-48">
                         {medios.estado === "denegado"
                           ? "Tu cámara y tu micrófono están bloqueados. Los demás no te ven ni te escuchan, pero puedes usar el chat."
                           : medios.estado === "fallo"
                             ? medios.error
                             : "Entraste sin cámara ni micrófono. Los demás no te ven ni te escuchan, pero puedes usar el chat."}
                       </span>
-                      <button type="button" onClick={activarMedios} className="min-h-9 rounded-xl bg-principal px-3 font-bold text-white hover:bg-enlace">
+                      {/* En celular el botón pasa abajo, para que la X quede en la línea del texto. */}
+                      <button type="button" onClick={activarMedios} className="min-h-9 rounded-xl max-lg:order-last max-lg:basis-full bg-principal px-3 font-bold text-white hover:bg-enlace">
                         {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
                       </button>
                       {botonCerrar("Cerrar el aviso de cámara y micrófono", () => setPermisosCerrado(true))}
                     </div>
                   )}
+                  {hayPantalla && (
+                    <p className="mb-1.5 shrink-0 truncate px-1 text-center text-xs font-semibold text-enlace sm:text-sm">
+                      {comparto ? "Estás presentando tu pantalla" : `${nombrePresentador} está presentando su pantalla`}
+                    </p>
+                  )}
                   <AvisosSala
-                    avisos={avisos}
+                    // Las entradas y salidas ya las avisa la presencia de la sala.
+                    avisos={[...avisos, ...videollamada.avisos.filter((a) => a.tipo !== "entra" && a.tipo !== "sale")]}
                     errores={videollamada.remotos
                       .filter((r) => r.conexion === "error")
                       .map((r) => `No pudimos conectar el video con ${r.username}. Revisa tu internet.`)}
@@ -469,7 +515,7 @@ export function Sala() {
                   <MosaicoPersonas
                     personas={personas}
                     miUid={miUid}
-                    medios={{ flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo" }}
+                    medios={mediosPropios}
                     remotos={videollamada.remotos}
                     enVideollamada={videollamada.estado === "dentro"}
                     alReintentar={videollamada.reconectar}
@@ -492,7 +538,10 @@ export function Sala() {
                   <SonidoRemoto remotos={videollamada.remotos} silenciado={silenciado} />
                 </div>
 
-                <div className="absolute inset-x-0 bottom-5 hidden justify-center lg:flex">{barraControles}</div>
+                <div className={`absolute inset-x-0 hidden flex-col items-center gap-0.5 lg:flex ${sePuedeCompartir ? "bottom-5" : "bottom-1"}`}>
+                  {barraControles}
+                  {notaSinSoporte}
+                </div>
               </div>
 
               {/* Panel flotante a la derecha: dos pestañas, Chat y Participantes. */}
@@ -572,6 +621,9 @@ export function Sala() {
                         miUid={miUid}
                         anfitrionUid={sala?.esAdministrador === true ? miUid : sala?.anfitrionUid}
                         soyAnfitrion={sala?.esAdministrador !== false}
+                        medios={videollamada.estado === "dentro" ? mediosPropios : undefined}
+                        remotos={videollamada.remotos}
+                        enVideollamada={videollamada.estado === "dentro"}
                       />
                     </div>
                   </div>
@@ -579,7 +631,10 @@ export function Sala() {
               </section>
 
               {/* En pantallas angostas la barra de controles va debajo del panel. */}
-              <div className="flex shrink-0 justify-center px-1 pb-1 pt-2 lg:hidden">{barraControles}</div>
+              <div className="flex shrink-0 flex-col items-center gap-1 px-1 pb-1 pt-2 lg:hidden">
+                {barraControles}
+                {notaSinSoporte}
+              </div>
             </div>
           </>
         )
