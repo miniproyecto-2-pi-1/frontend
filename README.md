@@ -163,7 +163,8 @@ Están en la misma columna con 8 px entre sí, así que no pueden taparse. Lo qu
 apagado, una reacción) es de tipo `anuncio`: no ocupa lugar y solo lo lee el lector de pantalla.
 
 En celular la sala se desplaza: el video tiene alto fijo, el chat al menos 360 px y la barra de controles queda pegada
-abajo. Al abrirse el teclado, el campo del chat se trae a la vista.
+abajo. Al abrirse el teclado, el campo del chat se trae a la vista. En horizontal la barra pasa al lado derecho, para no
+tapar la presentación ni el panel (variante `acostado` en `src/index.css`).
 
 ## Herramientas de la sala
 
