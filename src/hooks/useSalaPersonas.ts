@@ -5,7 +5,9 @@ import type { Persona } from "../tipos";
 export interface AvisoPresencia {
   id: number;
   texto: string;
-  tipo: "entra" | "sale" | "pantalla" | "medios" | "mano" | "anfitrion" | "error";
+  momento: number; // cuándo llegó: los avisos vienen de varias partes y se muestran en un solo orden
+  // «anuncio» no se ve: solo lo lee el lector de pantalla.
+  tipo: "hecho" | "entra" | "sale" | "pantalla" | "anuncio" | "mano" | "anfitrion" | "error";
 }
 
 const DURACION_AVISO_MS = 5000;
@@ -33,10 +35,10 @@ export function useSalaPersonas(cliente: ClienteSala | null, miUid: string) {
       const nuevos: AvisoPresencia[] = [
         ...lista
           .filter((p) => p.uid !== miUid && !antes.some((a) => a.uid === p.uid))
-          .map((p) => ({ id: ++contador.current, texto: `${p.username} se unió a la sala`, tipo: "entra" as const })),
+          .map((p) => ({ id: ++contador.current, texto: `${p.username} se unió a la sala`, momento: Date.now(), tipo: "entra" as const })),
         ...antes
           .filter((a) => a.uid !== miUid && !lista.some((p) => p.uid === a.uid))
-          .map((a) => ({ id: ++contador.current, texto: `${a.username} salió de la sala`, tipo: "sale" as const })),
+          .map((a) => ({ id: ++contador.current, texto: `${a.username} salió de la sala`, momento: Date.now(), tipo: "sale" as const })),
       ];
       if (nuevos.length === 0) return;
 

@@ -151,6 +151,20 @@ turno otra vez.
 **celular** no permiten compartir la pantalla: ahí el botón queda deshabilitado y lo explica, pero sí se ve la pantalla
 de los demás.
 
+## Avisos y sala en celular
+
+Todos los avisos salen en **una sola pila**, arriba al centro del video (`src/components/sala/AvisosSala.tsx`):
+
+1. Los **fijos** van primero y empujan el video hacia abajo: «Estás presentando tu pantalla», sin cámara ni micrófono,
+   quién presenta y quién quiere entrar.
+2. Los **temporales** van debajo, en orden de llegada y máximo 3: si llega otro, se va el más viejo.
+
+Están en la misma columna con 8 px entre sí, así que no pueden taparse. Lo que ya se ve de otra forma (un micrófono
+apagado, una reacción) es de tipo `anuncio`: no ocupa lugar y solo lo lee el lector de pantalla.
+
+En celular la sala se desplaza: el video tiene alto fijo, el chat al menos 360 px y la barra de controles queda pegada
+abajo. Al abrirse el teclado, el campo del chat se trae a la vista.
+
 ## Herramientas de la sala
 
 | Herramienta | Dónde | Notas |
@@ -220,7 +234,8 @@ Chrome no muestra el selector de pantalla en las pruebas: entrega una pantalla f
 compartir» del navegador se simulan en la prueba; con una pantalla real se revisan a mano.
 
 Eso está en `e2e/videollamada.spec.ts`. En `e2e/sala.spec.ts` se prueban las herramientas de la sala: quién habla,
-volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. En `e2e/moderacion.spec.ts`, las manos,
+volumen por persona, fijar, cambio de micrófono, mensajes sin leer y atajos. En `e2e/avisos.spec.ts`, la pila de
+avisos, la vista destacada al presentar y la sala en celular. En `e2e/moderacion.spec.ts`, las manos,
 las reacciones, las acciones del anfitrión, la expulsión y la sala de espera. Las ayudas comunes están en `e2e/ayudas.ts`.
 
 Al terminar elimina la sala de prueba.

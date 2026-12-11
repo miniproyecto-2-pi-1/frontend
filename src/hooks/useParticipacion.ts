@@ -42,7 +42,7 @@ export function useParticipacion(cliente: ClienteSala | null, roomId: string, pe
   const avisar = useCallback(
     (texto: string, tipo: AvisoPresencia["tipo"]) => {
       const id = ++contador.current;
-      setAvisos((lista) => [...lista, { id, texto, tipo }]);
+      setAvisos((lista) => [...lista, { id, texto, tipo, momento: Date.now() }]);
       despues(DURACION_AVISO_MS, () => setAvisos((lista) => lista.filter((a) => a.id !== id)));
     },
     [despues],
@@ -73,11 +73,11 @@ export function useParticipacion(cliente: ClienteSala | null, roomId: string, pe
         setReacciones((lista) => [...lista.filter((r) => r.uid !== reaccion.uid), { ...reaccion, id }]);
         despues(DURACION_REACCION_MS, () => setReacciones((lista) => lista.filter((r) => r.id !== id)));
         const nombre = REACCIONES.find((r) => r.emoji === reaccion.emoji)?.nombre;
-        if (reaccion.uid !== miUid && nombre) avisar(`${reaccion.username} reaccionó: ${nombre}`, "medios");
+        if (reaccion.uid !== miUid && nombre) avisar(`${reaccion.username} reaccionó: ${nombre}`, "anuncio");
       }),
       cliente.alModeracion((estado) => {
         for (const p of estado.esperando) {
-          if (!esperandoAntes.includes(p.uid)) avisar(`${p.username} quiere entrar a la sala`, "medios");
+          if (!esperandoAntes.includes(p.uid)) avisar(`${p.username} quiere entrar a la sala`, "anuncio");
         }
         esperandoAntes = estado.esperando.map((p) => p.uid);
         setModeracion(estado);
