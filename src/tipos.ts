@@ -71,4 +71,5 @@ export interface ParVideo {
   avatar: number;
   camara: boolean;
   microfono: boolean;
+  pantalla: boolean; // está compartiendo su pantalla (US-14)
 }

@@ -21,10 +21,12 @@ import type { Mensaje, ParVideo, Persona } from "./tipos";
 //   «webrtc:entrar» { roomId, camara, microfono } → { ok, iceServers, pares } (pares = los que ya estaban).
 //   «webrtc:senal»  { roomId, para, senal }       → oferta, respuesta o candidato ICE para UNA conexión.
 //   «medios:estado» { roomId, camara, microfono } → encendí o apagué la cámara o el micrófono.
+//   «pantalla:estado» { roomId, compartiendo }    → empiezo o dejo de compartir mi pantalla (una persona a la vez).
 //   «webrtc:salir»  { roomId }                    → salgo de la videollamada (sigo en el chat).
 // Y RECIBE:
 //   «webrtc:par-entro» { roomId, par }  «webrtc:senal» { roomId, de, senal }
 //   «webrtc:par-salio» { roomId, socketId }  «medios:estado» { roomId, socketId, camara, microfono }
+//   «pantalla:estado» { roomId, socketId, compartiendo }
 
 export type EstadoConexion = "conectando" | "conectado" | "reconectando" | "sin-conexion";
 
@@ -45,6 +47,12 @@ export interface EstadoMediosRemoto {
   socketId: string;
   camara: boolean;
   microfono: boolean;
+}
+
+export interface EstadoPantallaRemoto {
+  roomId: string;
+  socketId: string;
+  compartiendo: boolean;
 }
 
 export interface ClienteSala {
@@ -68,11 +76,14 @@ export interface ClienteSala {
   entrarVideollamada: (roomId: string, camara: boolean, microfono: boolean) => Promise<EntradaVideollamada>;
   enviarSenal: (roomId: string, para: string, senal: object) => Promise<void>;
   enviarEstadoMedios: (roomId: string, camara: boolean, microfono: boolean) => Promise<void>;
+  // Pide o devuelve el turno para compartir pantalla (US-14). Si otra persona lo tiene, el error trae su nombre.
+  enviarEstadoPantalla: (roomId: string, compartiendo: boolean) => Promise<void>;
   salirVideollamada: (roomId: string) => Promise<void>;
   alParEntro: (oyente: (datos: { roomId: string; par: ParVideo }) => void) => () => void;
   alSenal: (oyente: (datos: SenalRecibida) => void) => () => void;
   alParSalio: (oyente: (datos: { roomId: string; socketId: string }) => void) => () => void;
   alEstadoMedios: (oyente: (datos: EstadoMediosRemoto) => void) => () => void;
+  alEstadoPantalla: (oyente: (datos: EstadoPantallaRemoto) => void) => () => void;
 }
 
 const USAR_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
@@ -111,7 +122,7 @@ const esObjeto = (valor: unknown): valor is Record<string, unknown> =>
 
 function leerPar(valor: unknown): ParVideo | null {
   if (!esObjeto(valor)) return null;
-  const { socketId, uid, username, avatar, camara, microfono } = valor;
+  const { socketId, uid, username, avatar, camara, microfono, pantalla } = valor;
   if (typeof socketId !== "string" || typeof uid !== "string" || typeof username !== "string") return null;
   return {
     socketId,
@@ -120,6 +131,7 @@ function leerPar(valor: unknown): ParVideo | null {
     avatar: typeof avatar === "number" ? avatar : 0,
     camara: camara === true,
     microfono: microfono === true,
+    pantalla: pantalla === true, // solo viene mientras comparte
   };
 }
 
@@ -156,6 +168,7 @@ function crearClienteReal(): ClienteSala {
   const senales = crearOyentes<SenalRecibida>();
   const parSalio = crearOyentes<{ roomId: string; socketId: string }>();
   const estadoMedios = crearOyentes<EstadoMediosRemoto>();
+  const estadoPantalla = crearOyentes<EstadoPantallaRemoto>();
   const unidas = new Set<string>(); // salas a las que hay que volver a entrar si se cae la conexión
   let ultimoEstado: EstadoConexion = "conectando";
   let habiaConectado = false;
@@ -222,6 +235,10 @@ function crearClienteReal(): ClienteSala {
     const { roomId, socketId } = datos;
     estadoMedios.avisar({ roomId, socketId, camara: datos.camara === true, microfono: datos.microfono === true });
   });
+  socket.on("pantalla:estado", (datos: unknown) => {
+    if (!esObjeto(datos) || typeof datos.roomId !== "string" || typeof datos.socketId !== "string") return;
+    estadoPantalla.avisar({ roomId: datos.roomId, socketId: datos.socketId, compartiendo: datos.compartiendo === true });
+  });
 
   return {
     async unirse(roomId) {
@@ -258,6 +275,9 @@ function crearClienteReal(): ClienteSala {
     enviarEstadoMedios: async (roomId, camara, microfono) => {
       await emitir(socket, "medios:estado", { roomId, camara, microfono });
     },
+    enviarEstadoPantalla: async (roomId, compartiendo) => {
+      await emitir(socket, "pantalla:estado", { roomId, compartiendo });
+    },
     salirVideollamada: async (roomId) => {
       await emitir(socket, "webrtc:salir", { roomId });
     },
@@ -265,6 +285,7 @@ function crearClienteReal(): ClienteSala {
     alSenal: senales.agregar,
     alParSalio: parSalio.agregar,
     alEstadoMedios: estadoMedios.agregar,
+    alEstadoPantalla: estadoPantalla.agregar,
   };
 }
 
