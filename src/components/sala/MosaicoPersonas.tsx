@@ -215,10 +215,13 @@ export function MosaicoPersonas({
     const presentando = persona === presenta;
     const esDestacada = persona === destacada;
     // Pantalla compartida: la mía, la de esa persona o la de otra pestaña mía.
-    const pantalla = presentando ? ((esYo && propios?.pantalla) || remotos.find((r) => r.uid === persona.uid && r.pantalla)?.flujo) : null;
+    const pantalla = presentando ? ((esYo && propios?.pantalla) || remotos.find((r) => r.uid === persona.uid && r.pantalla)?.flujoPantalla) : null;
     const flujoPantalla = pantalla?.getVideoTracks().length ? pantalla : null;
     const flujoRemoto = remoto?.camara && remoto.flujo?.getVideoTracks().length ? remoto.flujo : null;
     const conVideoPropio = Boolean(propios?.camara && propios.flujo);
+    const flujoCamara = conVideoPropio ? propios!.flujo : flujoRemoto;
+    // Quien presenta se sigue viendo, en pequeño, sobre su pantalla. Solo en grande: en una casilla chica la taparía.
+    const conMiniatura = Boolean(esDestacada && flujoPantalla && flujoCamara);
 
     // Si alguien está solo en el chat (o la videollamada no está disponible) no se inventa nada.
     const { medios: estado, soloChat } = estadoPersona(persona, { miUid, medios, remotos, enVideollamada });
@@ -255,7 +258,8 @@ export function MosaicoPersonas({
     const puedeFijar = !esYo && alFijar !== undefined && personas.length > 1;
     const puedeAmpliar = esDestacada && PUEDE_PANTALLA_COMPLETA && Boolean(flujoPantalla || conVideoPropio || flujoRemoto);
     const botones = remoto?.conexion === "error" ? 0 : Number(puedeFijar) + Number(puedeAmpliar);
-    const claseNombre = `${CLASE_NOMBRE} ${["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]} @max-[130px]:max-w-[calc(100%-1rem)]`;
+    // Con la miniatura en la esquina, los botones van encima de ella y el nombre solo debe esquivar la miniatura.
+    const claseNombre = `${CLASE_NOMBRE} ${conMiniatura ? "max-w-[calc(100%-7.5rem)] sm:max-w-[calc(100%-8.25rem)] lg:max-w-[calc(100%-12.25rem)]" : ["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]} @max-[130px]:max-w-[calc(100%-1rem)]`;
 
     return (
       <li
@@ -267,12 +271,21 @@ export function MosaicoPersonas({
       >
         {flujoPantalla ? (
           <Video flujo={flujoPantalla} clase={CLASE_PANTALLA} />
-        ) : conVideoPropio ? (
-          <Video flujo={propios!.flujo!} clase={CLASE_PROPIO} />
-        ) : flujoRemoto ? (
-          <Video flujo={flujoRemoto} clase={CLASE_REMOTO} />
+        ) : flujoCamara ? (
+          <Video flujo={flujoCamara} clase={conVideoPropio ? CLASE_PROPIO : CLASE_REMOTO} />
         ) : (
           <Avatar nombre={persona.username} color={persona.avatar} className={enCuadricula >= 5 ? "size-10 text-sm lg:size-14 lg:text-xl" : "size-14 text-xl sm:size-16 sm:text-2xl"} />
+        )}
+
+        {/* Cámara de quien presenta. Es decorativa: el nombre accesible de la casilla ya dice «cámara encendida». */}
+        {conMiniatura && flujoCamara && (
+          <span
+            aria-hidden="true"
+            data-miniatura-camara
+            className="absolute bottom-2 right-2 z-[1] h-[54px] w-[96px] overflow-hidden rounded-[12px] border border-white/20 sm:bottom-3 sm:right-3 lg:h-[90px] lg:w-[160px]"
+          >
+            <Video flujo={flujoCamara} clase={conVideoPropio ? CLASE_PROPIO : CLASE_REMOTO} />
+          </span>
         )}
 
         {/* La reacción sube y se desvanece; el lector de pantalla la anuncia desde AvisosSala. */}
@@ -351,7 +364,11 @@ export function MosaicoPersonas({
 
         {botones > 0 && (
           // En una casilla muy angosta el sitio es para el nombre; se puede fijar a esa persona al volver a la cuadrícula.
-          <span className="absolute bottom-2 right-2 z-[2] flex gap-1 @max-[130px]:hidden sm:bottom-3 sm:right-3">
+          <span
+            className={`absolute right-2 z-[2] flex gap-1 @max-[130px]:hidden sm:right-3 ${
+              conMiniatura ? "bottom-[68px] sm:bottom-[72px] lg:bottom-[108px]" : "bottom-2 sm:bottom-3"
+            }`}
+          >
             {puedeFijar && (
               <BotonCasilla
                 texto={`Fijar a ${persona.username} en grande`}
