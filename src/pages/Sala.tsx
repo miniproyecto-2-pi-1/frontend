@@ -231,6 +231,8 @@ export function Sala() {
     compartiaAntes.current = comparto;
   }, [comparto]);
 
+  const mediosPropios = { flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo", pantalla: videollamada.pantalla };
+
   const claseBoton = "relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors sm:size-12";
 
   // Barra de controles flotante: micrófono, cámara, compartir pantalla y salir.
@@ -484,14 +486,15 @@ export function Sala() {
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />
                       </svg>
-                      <span className="min-w-0 flex-1 basis-48">
+                      <span className="min-w-0 flex-1 basis-0 lg:basis-48">
                         {medios.estado === "denegado"
                           ? "Tu cámara y tu micrófono están bloqueados. Los demás no te ven ni te escuchan, pero puedes usar el chat."
                           : medios.estado === "fallo"
                             ? medios.error
                             : "Entraste sin cámara ni micrófono. Los demás no te ven ni te escuchan, pero puedes usar el chat."}
                       </span>
-                      <button type="button" onClick={activarMedios} className="min-h-9 rounded-xl bg-principal px-3 font-bold text-white hover:bg-enlace">
+                      {/* En celular el botón pasa abajo, para que la X quede en la línea del texto. */}
+                      <button type="button" onClick={activarMedios} className="min-h-9 rounded-xl max-lg:order-last max-lg:basis-full bg-principal px-3 font-bold text-white hover:bg-enlace">
                         {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
                       </button>
                       {botonCerrar("Cerrar el aviso de cámara y micrófono", () => setPermisosCerrado(true))}
@@ -512,7 +515,7 @@ export function Sala() {
                   <MosaicoPersonas
                     personas={personas}
                     miUid={miUid}
-                    medios={{ flujo: medios.flujo, camara: medios.camara, microfono: medios.microfono, encendiendo: medios.estado === "pidiendo", pantalla: videollamada.pantalla }}
+                    medios={mediosPropios}
                     remotos={videollamada.remotos}
                     enVideollamada={videollamada.estado === "dentro"}
                     alReintentar={videollamada.reconectar}
@@ -618,6 +621,9 @@ export function Sala() {
                         miUid={miUid}
                         anfitrionUid={sala?.esAdministrador === true ? miUid : sala?.anfitrionUid}
                         soyAnfitrion={sala?.esAdministrador !== false}
+                        medios={videollamada.estado === "dentro" ? mediosPropios : undefined}
+                        remotos={videollamada.remotos}
+                        enVideollamada={videollamada.estado === "dentro"}
                       />
                     </div>
                   </div>

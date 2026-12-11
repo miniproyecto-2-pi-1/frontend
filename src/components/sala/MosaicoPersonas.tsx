@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../Avatar";
+import { estadoPersona, pestanaVisible, type MediosPropios } from "./estadoPersona";
+import { IconoMedio } from "./IconosMedios";
 import { IndicadorVoz } from "./IndicadorVoz";
 import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
 
-// Cámara y micrófono de quien usa la pantalla.
-export interface MediosPropios {
-  flujo: MediaStream | null;
-  camara: boolean;
-  microfono: boolean;
-  encendiendo: boolean;
-  pantalla: MediaStream | null; // la pantalla que comparto (US-14)
-}
-
 // Video de una casilla. Siempre sin sonido: el de los demás lo reproduce SonidoRemoto, aparte, para que también se
 // oiga a quien no tiene casilla visible, y el propio no debe sonar (eco).
 //   - Tu cámara va en espejo, como en un espejo de verdad. Una pantalla compartida nunca: su texto quedaría al revés.
-//   - La pantalla se ve completa (object-contain), sin recortarla.
+//   - Las cámaras llenan la casilla (object-cover), sin franjas. La pantalla se ve completa (object-contain).
 function Video({ flujo, clase }: { flujo: MediaStream; clase: string }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -29,36 +22,19 @@ function Video({ flujo, clase }: { flujo: MediaStream; clase: string }) {
 }
 
 const CLASE_PROPIO = "-scale-x-100 object-cover";
-const CLASE_REMOTO = "object-contain";
+const CLASE_REMOTO = "object-cover";
 const CLASE_PANTALLA = "object-contain";
 
 function Indicador({ children, texto, className }: { children: ReactNode; texto: string; className: string }) {
   return (
     <span title={texto} className={`grid size-7 place-items-center rounded-full text-white ${className}`}>
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        {children}
-      </svg>
+      {children}
     </span>
   );
 }
 
-const ICONO_MICROFONO_APAGADO = (
-  <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.2 5.6M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18" />
-);
-const ICONO_CAMARA_APAGADA = (
-  <path d="M10.6 7H13a2 2 0 0 1 2 2v2.4M15 11l6-3v8l-2.2-1.1M3 7h2M3 7v8a2 2 0 0 0 2 2h8a2 2 0 0 0 1.4-.6M3 3l18 18" />
-);
-
 const CLASE_NOMBRE =
   "absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] rounded-md border border-white/10 bg-[#201b34]/90 px-2 py-1 text-xs font-semibold text-white sm:bottom-3 sm:left-3 sm:px-3 sm:text-sm";
-
-// Una persona puede tener la sala abierta en varias pestañas, y cada pestaña es un participante de video distinto.
-// Como el mosaico muestra una casilla por persona, se elige la pestaña
-// que comparte su pantalla, la que tiene cámara o, si no hay, la más reciente.
-export function pestanaVisible(remotos: ParRemoto[], uid: string): ParRemoto | undefined {
-  const suyas = remotos.filter((r) => r.uid === uid).sort((a, b) => b.orden - a.orden);
-  return suyas.find((r) => r.pantalla) ?? suyas.find((r) => r.camara && r.flujo?.getVideoTracks().length) ?? suyas[0];
-}
 
 // Personas por página: 9 en computador (3 × 3) y 6 en pantallas angostas (2 × 3).
 const ANCHA = "(min-width: 1024px)";
@@ -157,8 +133,10 @@ export function MosaicoPersonas({
   let filas = enCuadricula <= 2 ? "grid-rows-1" : enCuadricula <= 4 || (ancha && enCuadricula <= 6) ? "grid-rows-2" : "grid-rows-3";
 
   let clasePresenta = "";
-  let claseOtras = "";
+  // Con tres personas, la tercera va centrada abajo, como en el prototipo.
+  let claseOtras = enCuadricula === 3 ? "[&:nth-child(3)]:col-span-2 [&:nth-child(3)]:w-[calc(50%-0.25rem)] sm:[&:nth-child(3)]:w-[calc(50%-0.375rem)]" : "";
   if (presenta) {
+    claseOtras = "";
     if (enCuadricula === 0) {
       [columnas, filas] = ["grid-cols-1", "grid-rows-1"];
     } else if (ancha) {
@@ -185,11 +163,9 @@ export function MosaicoPersonas({
     const flujoRemoto = remoto?.camara && remoto.flujo?.getVideoTracks().length ? remoto.flujo : null;
     const conVideoPropio = Boolean(propios?.camara && propios.flujo);
 
-    // Estado de cámara y micrófono: el mío lo sé; el de los demás llega por la videollamada. Si alguien está solo en
-    // el chat (o la videollamada no está disponible) no se inventa nada.
-    const estado = propios ?? (remoto ? { camara: remoto.camara, microfono: remoto.microfono } : undefined);
+    // Si alguien está solo en el chat (o la videollamada no está disponible) no se inventa nada.
+    const { medios: estado, soloChat } = estadoPersona(persona, { miUid, medios, remotos, enVideollamada });
     const nombre = `${persona.username}${esYo ? " (tú)" : ""}`;
-    const soloChat = !estado && enVideollamada;
     const detalle = estado ? detalleMedios(estado.camara, estado.microfono) : soloChat ? ["solo en el chat"] : [];
     const problema = remoto && remoto.conexion !== "conectado" ? (remoto.mensaje || "Conectando…") : "";
 
@@ -230,9 +206,7 @@ export function MosaicoPersonas({
 
         {presentando && (
           <span className="absolute left-2 top-2 z-[1] flex items-center gap-1.5 rounded-md bg-principal px-2 py-1 text-xs font-bold text-white sm:left-3 sm:top-3">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 5h18v11H3ZM8 20h8M12 16v4" />
-            </svg>
+            <IconoMedio tipo="pantalla" className="size-3.5" />
             Presentando
           </span>
         )}
@@ -255,7 +229,7 @@ export function MosaicoPersonas({
         {problema && remoto?.conexion !== "error" && (
           <span
             aria-hidden="true"
-            className={`absolute inset-x-2 top-2 mx-auto w-fit max-w-[calc(100%-1rem)] rounded-md px-2 py-1 text-center text-xs font-semibold sm:text-sm ${
+            className={`absolute left-2 w-fit max-w-[calc(100%-5.5rem)] rounded-md px-2 py-1 text-xs font-semibold sm:text-sm ${presentando ? "top-10 sm:top-12" : "top-2"} ${
               remoto?.conexion === "conectando" ? "bg-sala-tarjeta/90 text-suave" : "bg-error-fondo text-error"
             }`}
           >
@@ -263,16 +237,17 @@ export function MosaicoPersonas({
           </span>
         )}
 
-        {estado && !propios?.encendiendo && !problema && (
+        {/* Se ven desde el primer momento, aunque el video todavía se esté conectando (US-13). */}
+        {estado && !propios?.encendiendo && remoto?.conexion !== "error" && (
           <span className="absolute right-2 top-2 flex gap-1.5">
             {!estado.microfono && (
               <Indicador texto="Micrófono apagado" className="bg-[#dc2626]">
-                {ICONO_MICROFONO_APAGADO}
+                <IconoMedio tipo="microfonoApagado" />
               </Indicador>
             )}
             {!estado.camara && (
               <Indicador texto="Cámara apagada" className="bg-[#201b34]/80">
-                {ICONO_CAMARA_APAGADA}
+                <IconoMedio tipo="camaraApagada" />
               </Indicador>
             )}
           </span>

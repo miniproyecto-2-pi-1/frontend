@@ -10,7 +10,7 @@ const ICONOS = {
   error: <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />,
 };
 
-const COLORES = {
+const COLORES: Record<keyof typeof ICONOS, string> = {
   entra: "bg-exito-fondo text-exito",
   sale: "bg-sala-tarjeta text-texto dark:ring-1 dark:ring-white/10",
   pantalla: "bg-principal text-white",
@@ -20,10 +20,15 @@ const COLORES = {
 // Con muchas llegadas a la vez solo se ven las últimas, para no tapar la sala.
 const VISIBLES = 3;
 
+type AvisoVisible = AvisoPresencia & { tipo: keyof typeof ICONOS };
+
 export function AvisosSala({ avisos, errores = [] }: { avisos: AvisoPresencia[]; errores?: string[] }) {
+  // Los cambios de cámara y micrófono de los demás solo se anuncian: a la vista ya están los íconos de cada casilla.
+  const anuncios = avisos.filter((a) => a.tipo === "medios");
+  const visibles = avisos.filter((a): a is AvisoVisible => a.tipo !== "medios");
   const lista = [
     ...errores.map((texto) => ({ id: texto, texto, tipo: "error" as const })),
-    ...avisos.slice(-VISIBLES),
+    ...visibles.slice(-VISIBLES),
   ];
 
   return (
@@ -34,6 +39,11 @@ export function AvisosSala({ avisos, errores = [] }: { avisos: AvisoPresencia[];
             {ICONOS[a.tipo]}
           </svg>
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">{a.texto}</span>
+        </p>
+      ))}
+      {anuncios.map((a) => (
+        <p key={a.id} className="sr-only">
+          {a.texto}
         </p>
       ))}
     </div>

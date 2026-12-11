@@ -427,7 +427,11 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
       if (sala === roomId) quitarPar(socketId);
     }),
     cliente.alEstadoMedios(({ roomId: sala, socketId, camara, microfono }) => {
-      if (sala !== roomId || !remotos.has(socketId)) return; // el eco de mi propio estado no está en «remotos»
+      const remoto = remotos.get(socketId); // el eco de mi propio estado no está en «remotos»
+      if (sala !== roomId || !remoto) return;
+      // Un anuncio por cada cambio de verdad (US-13).
+      if (remoto.microfono !== microfono) interfaz.avisar(`${remoto.username} ${microfono ? "encendió" : "apagó"} su micrófono`, "medios");
+      if (remoto.camara !== camara) interfaz.avisar(`${remoto.username} ${camara ? "encendió" : "apagó"} su cámara`, "medios");
       cambiar(socketId, { camara, microfono });
       publicar();
     }),
