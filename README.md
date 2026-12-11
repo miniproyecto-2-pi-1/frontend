@@ -105,13 +105,41 @@ El contrato de eventos está en `backend-realtime/docs/senalizacion-webrtc.md` (
 | Archivo | Qué hace |
 | --- | --- |
 | `src/hooks/useVideollamada.ts` | Entrar y salir, una conexión por participante, pistas, reintentos y reconexión |
-| `src/tiempoReal.ts` | Eventos `webrtc:*` y `medios:estado` del cliente de Socket.IO (y su versión simulada en `src/mocks`) |
+| `src/tiempoReal.ts` | Eventos `webrtc:*`, `medios:estado` y `pantalla:estado` del cliente de Socket.IO (y su versión simulada en `src/mocks`) |
 | `src/components/sala/MosaicoPersonas.tsx` | Video o avatar de cada persona y su estado |
+| `src/components/sala/BotonPantalla.tsx` | Botón de compartir pantalla y el motivo cuando no se puede |
 | `src/components/sala/SonidoRemoto.tsx` | Audio de los demás y el botón «Activar sonido» si el navegador lo bloquea |
 | `src/webrtc/simplePeer.ts` | Carga la versión para navegador de simple-peer (sin polyfills ni cambios en Vite) |
 
-En modo simulado (`VITE_USE_MOCKS=true`) no hay otros navegadores con quienes conectarse; con
-`salonMock.videollamadaLlena(true)` en la consola se prueba el aviso de videollamada llena.
+En modo simulado (`VITE_USE_MOCKS=true`) no hay otros navegadores, pero se pueden agregar participantes desde la
+consola. Se conectan por WebRTC dentro de la misma pestaña y envían un dibujo:
+
+| En la consola | Qué hace |
+| --- | --- |
+| `salonMock.video("Ana", { camara: true, microfono: false })` | Ana entra a la videollamada o cambia su estado |
+| `salonMock.presenta("Ana")` / `salonMock.presenta("Ana", false)` | Ana empieza o deja de compartir su pantalla |
+| `salonMock.entra("Juan")` / `salonMock.sale("Juan")` | Juan entra (solo al chat) o sale de la sala |
+| `salonMock.videollamadaLlena(true)` | La próxima entrada responde que la videollamada está llena |
+
+Para ver la llegada tardía, se llaman antes de responder la ventana de permisos.
+
+## Compartir pantalla (US-14)
+
+1. El navegador abre su selector (`getDisplayMedia`, sin audio). Si se cancela, no cambia nada.
+2. Se pide el turno al servidor con `pantalla:estado`. **Solo una persona comparte a la vez**: si otra ya lo hace, se
+   muestra quién es y la captura se suelta.
+3. Con el turno, la pista de la pantalla reemplaza a la de la cámara en cada conexión (`replaceTrack`, sin renegociar).
+   Si no había video que reemplazar (cámara apagada al entrar o sin permiso), se agrega con `addTrack` y se renegocia.
+4. Al detener, desde la aplicación o desde el botón del navegador, vuelve la cámara si está encendida. Encenderla o
+   apagarla mientras se comparte no quita la pantalla.
+
+La imagen va directo entre los navegadores; el servidor solo avisa quién comparte. Quien llega tarde lo sabe por
+`pares[].pantalla`, en la respuesta de `webrtc:entrar`. Si se cae la conexión mientras se comparte, al volver se pide el
+turno otra vez.
+
+**Navegadores:** Chrome, Edge, Firefox y Safari de computador, en `https` o `localhost`. Los navegadores de
+**celular** no permiten compartir la pantalla: ahí el botón queda deshabilitado y lo explica, pero sí se ve la pantalla
+de los demás.
 
 ## Despliegue en Vercel
 
@@ -142,6 +170,16 @@ cuentas de prueba, crea una sala y comprueba:
 3. Al apagar la cámara los demás ven el avatar, y al encenderla otra vez el video.
 4. Al silenciar el micrófono los demás ven el estado.
 5. Quien sale desaparece para los otros dos.
+6. Al compartir la pantalla (US-14), los otros dos la ven completa, en primer lugar y con la etiqueta «Presentando».
+7. Apagar la cámara mientras se comparte no quita la pantalla; al detener se aplica el estado de la cámara.
+8. Al detener desde la aplicación o desde el navegador vuelve la cámara.
+9. Cancelar el selector no cambia nada, y un segundo intento de compartir recibe el error del servidor.
+10. Quien entra tarde ve la pantalla compartida y los micrófonos silenciados.
+11. Quien no tiene cámara también puede compartir su pantalla.
+12. No hay errores en la consola.
+
+Chrome no muestra el selector de pantalla en las pruebas: entrega una pantalla falsa. Cancelarlo y el botón «Dejar de
+compartir» del navegador se simulan en la prueba; con una pantalla real se revisan a mano.
 
 Al terminar elimina la sala de prueba.
 
