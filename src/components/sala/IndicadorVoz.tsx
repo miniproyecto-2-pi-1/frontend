@@ -48,7 +48,7 @@ export function IndicadorVoz({ flujo, className, children }: { flujo: MediaStrea
     <>
       <span ref={borde} aria-hidden="true" data-voz className="pointer-events-none absolute inset-0 rounded-xl border-[3px] border-principal opacity-0 transition-opacity" />
       <span className={`${className} flex items-center gap-2`}>
-        <span ref={barras} aria-hidden="true" className="flex h-3.5 shrink-0 items-center gap-0.5">
+        <span ref={barras} aria-hidden="true" className="flex h-3.5 shrink-0 items-center gap-0.5 @max-[130px]:hidden">
           {BARRAS.map((_, i) => (
             <span key={i} className="w-[3px] rounded-full bg-[#c4b1ff]" style={{ height: 3 }} />
           ))}

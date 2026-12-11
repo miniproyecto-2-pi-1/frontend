@@ -346,7 +346,7 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
     for (const par of entrada.pares) {
       agregarPar(par, false);
       crearConexion(par.socketId, true, 1);
-      if (par.pantalla) interfaz.avisar(`${par.username} está presentando su pantalla`, "pantalla");
+      if (par.pantalla) interfaz.avisar(`${par.username} está presentando su pantalla`, "anuncio");
     }
     publicar();
     // Volví tras una caída y sigo compartiendo: allá se perdió mi turno y hay que pedirlo otra vez.
@@ -430,8 +430,8 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
       const remoto = remotos.get(socketId); // el eco de mi propio estado no está en «remotos»
       if (sala !== roomId || !remoto) return;
       // Un anuncio por cada cambio de verdad (US-13).
-      if (remoto.microfono !== microfono) interfaz.avisar(`${remoto.username} ${microfono ? "encendió" : "apagó"} su micrófono`, "medios");
-      if (remoto.camara !== camara) interfaz.avisar(`${remoto.username} ${camara ? "encendió" : "apagó"} su cámara`, "medios");
+      if (remoto.microfono !== microfono) interfaz.avisar(`${remoto.username} ${microfono ? "encendió" : "apagó"} su micrófono`, "anuncio");
+      if (remoto.camara !== camara) interfaz.avisar(`${remoto.username} ${camara ? "encendió" : "apagó"} su cámara`, "anuncio");
       cambiar(socketId, { camara, microfono });
       publicar();
     }),
@@ -439,7 +439,8 @@ function crearSesion(roomId: string, cliente: ClienteSala, medios: { current: Me
       const remoto = remotos.get(socketId); // mi propio eco tampoco está en «remotos»
       if (sala !== roomId || !remoto || remoto.pantalla === compartiendo) return;
       cambiar(socketId, { pantalla: compartiendo });
-      interfaz.avisar(`${remoto.username} ${compartiendo ? "empezó a" : "dejó de"} presentar`, "pantalla");
+      // Al empezar ya queda a la vista el aviso fijo «Juan está presentando su pantalla»: aquí solo se anuncia.
+      interfaz.avisar(`${remoto.username} ${compartiendo ? "empezó a" : "dejó de"} presentar`, compartiendo ? "anuncio" : "pantalla");
       publicar();
     }),
   ];
@@ -490,7 +491,7 @@ export function useVideollamada(roomId: string, cliente: ClienteSala | null, med
       compartir: setPantalla,
       avisar: (texto, tipo) => {
         // Ids negativos: estos avisos se muestran junto a los de presencia (que usan positivos) sin repetir la key.
-        const aviso = { id: -++contadorAvisos.current, texto, tipo };
+        const aviso = { id: -++contadorAvisos.current, texto, tipo, momento: Date.now() };
         setAvisos((lista) => [...lista, aviso]);
         const temporizador = setTimeout(() => {
           temporizadoresAvisos.delete(temporizador);

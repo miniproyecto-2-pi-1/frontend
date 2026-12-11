@@ -79,7 +79,12 @@ const CLASE_NOMBRE =
 const ANCHA = "(min-width: 1024px)";
 const POR_PAGINA = { ancha: 9, angosta: 6 };
 // Cuando alguien presenta o está fijado, su casilla se ve en todas las páginas y las flechas pasan a los demás.
-const POR_PAGINA_DESTACADA = { ancha: 4, angosta: 2 };
+const POR_PAGINA_DESTACADA = { ancha: 4, angosta: 3 };
+// Fila de los demás bajo la destacada: cada casilla ocupa 2 columnas, así una fila incompleta queda centrada.
+const INICIO_FILA = {
+  ancha: ["", "col-start-4", "col-start-3", "col-start-2", "col-start-1"],
+  angosta: ["", "col-start-3", "col-start-2", "col-start-1"],
+};
 
 function usePantallaAncha() {
   const [ancha, setAncha] = useState(() => window.matchMedia(ANCHA).matches);
@@ -193,18 +198,15 @@ export function MosaicoPersonas({
     claseOtras = "";
     if (enCuadricula === 0) {
       [columnas, filas] = ["grid-cols-1", "grid-rows-1"];
-    } else if (ancha) {
-      // En computador la destacada ocupa tres de cuatro columnas y los demás van en fila a la derecha.
-      columnas = "grid-cols-4";
-      filas = enCuadricula === 4 ? "grid-rows-4" : enCuadricula === 2 ? "grid-rows-2" : "grid-rows-3";
-      claseDestacada = "col-span-3 row-span-full";
-      if (enCuadricula === 1) claseOtras = "row-start-2 col-start-4"; // uno solo: a media altura
     } else {
-      columnas = enCuadricula === 1 ? "grid-cols-1" : "grid-cols-2";
-      filas = "grid-rows-[2fr_1fr]";
+      // La destacada va arriba, a todo el ancho, y los demás en una fila debajo (Figma D19 y M09).
+      columnas = ancha ? "grid-cols-8" : "grid-cols-6";
+      filas = ancha ? "grid-rows-[minmax(0,3fr)_minmax(0,1fr)]" : "grid-rows-[minmax(0,2fr)_minmax(0,1fr)]";
       claseDestacada = "col-span-full";
+      claseOtras = "col-span-2";
     }
   }
+  const inicioFila = destacada && total === 1 ? INICIO_FILA[ancha ? "ancha" : "angosta"][enCuadricula] : "";
 
   const tarjetaPersona = (persona: Persona) => {
     const esYo = persona.uid === miUid;
@@ -241,9 +243,10 @@ export function MosaicoPersonas({
       .join(", ");
 
     const etiqueta = (
-      <span className="min-w-0 truncate">
+      // En una casilla angosta solo cabe el nombre: el estado ya está en los íconos de arriba y en el nombre accesible.
+      <span title={nombre} className="min-w-0 truncate">
         {nombre}
-        {detalle.length > 0 && <span className="font-normal opacity-90"> · {detalle.join(" · ")}</span>}
+        {detalle.length > 0 && <span className="hidden font-normal opacity-90 @min-[200px]:inline"> · {detalle.join(" · ")}</span>}
       </span>
     );
 
@@ -252,15 +255,15 @@ export function MosaicoPersonas({
     const puedeFijar = !esYo && alFijar !== undefined && personas.length > 1;
     const puedeAmpliar = esDestacada && PUEDE_PANTALLA_COMPLETA && Boolean(flujoPantalla || conVideoPropio || flujoRemoto);
     const botones = remoto?.conexion === "error" ? 0 : Number(puedeFijar) + Number(puedeAmpliar);
-    const claseNombre = `${CLASE_NOMBRE} ${["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]}`;
+    const claseNombre = `${CLASE_NOMBRE} ${["max-w-[calc(100%-1rem)]", "max-w-[calc(100%-3.25rem)]", "max-w-[calc(100%-5.25rem)]"][botones]} @max-[130px]:max-w-[calc(100%-1rem)]`;
 
     return (
       <li
         key={persona.uid}
         aria-label={etiquetaAccesible}
-        className={`relative grid h-full min-h-0 w-full place-items-center justify-self-center overflow-hidden rounded-xl border bg-principal-suave ${
-          remoto?.conexion === "error" ? "border-error" : presentando ? "border-principal" : "border-borde"
-        } ${esDestacada ? claseDestacada : claseOtras}`}
+        className={`@container relative grid h-full min-h-0 w-full place-items-center justify-self-center overflow-hidden rounded-xl bg-principal-suave ${
+          remoto?.conexion === "error" ? "border border-error" : presentando ? "border-2 border-principal" : "border border-borde"
+        } ${esDestacada ? claseDestacada : claseOtras} ${persona === enPagina[0] ? inicioFila : ""}`}
       >
         {flujoPantalla ? (
           <Video flujo={flujoPantalla} clase={CLASE_PANTALLA} />
@@ -347,7 +350,8 @@ export function MosaicoPersonas({
         )}
 
         {botones > 0 && (
-          <span className="absolute bottom-2 right-2 z-[2] flex gap-1 sm:bottom-3 sm:right-3">
+          // En una casilla muy angosta el sitio es para el nombre; se puede fijar a esa persona al volver a la cuadrícula.
+          <span className="absolute bottom-2 right-2 z-[2] flex gap-1 @max-[130px]:hidden sm:bottom-3 sm:right-3">
             {puedeFijar && (
               <BotonCasilla
                 texto={`Fijar a ${persona.username} en grande`}

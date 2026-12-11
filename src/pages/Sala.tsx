@@ -5,7 +5,7 @@ import { EstadoConexionSala } from "../components/EstadoConexionSala";
 import { MenuAcciones } from "../components/MenuAcciones";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { AvisoSalaEliminada } from "../components/sala/AvisoSalaEliminada";
-import { AvisosSala } from "../components/sala/AvisosSala";
+import { AvisoFijo, AvisosSala } from "../components/sala/AvisosSala";
 import { BotonPantalla } from "../components/sala/BotonPantalla";
 import { EstadoEntrada } from "../components/sala/EstadoEntrada";
 import { ListaPersonas } from "../components/sala/ListaPersonas";
@@ -41,10 +41,10 @@ const AVISO_SALIDA = "Saliste de la sala. Tu cámara y tu micrófono se apagaron
 const RUTA_SONIDO = "M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14";
 const RUTA_SIN_SONIDO = "M11 5 6 9H3v6h3l5 4ZM16 9l5 6M21 9l-5 6";
 
-// Cuando desaparece lo que tenía el foco, pasa al botón del micrófono para no volver al principio de la página.
+// Cuando desaparece lo que tenía el foco, pasa a un botón de la barra (el micrófono, o el que se diga) para no volver al principio de la página.
 // (La barra se pinta dos veces: se toma la que se ve.)
-function enfocarMicrofono() {
-  const botones = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-control="microfono"]'));
+function enfocarControl(control: "microfono" | "pantalla" = "microfono") {
+  const botones = Array.from(document.querySelectorAll<HTMLButtonElement>(`[data-control="${control}"]`));
   botones.find((boton) => boton.offsetParent !== null)?.focus();
 }
 
@@ -57,18 +57,14 @@ export function Sala() {
   const { usuario } = useSesion();
 
   const creada = (ubicacion.state as { salaCreada?: boolean } | null)?.salaCreada === true;
-  // El aviso «Sala creada» se ve 5 segundos y se va solo.
+  // El aviso «Sala creada» se ve 5 segundos, contados desde que se entra, y se va solo.
   const [mostrarCreada, setMostrarCreada] = useState(creada);
-  useEffect(() => {
-    if (!creada) return;
-    const temporizador = setTimeout(() => setMostrarCreada(false), 5000);
-    return () => clearTimeout(temporizador);
-  }, [creada]);
 
   const [sala, setSala] = useState<SalaPropia | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [momentoMensaje, setMomentoMensaje] = useState(0);
   const [intento, setIntento] = useState(0);
   // Acciones del anfitrión (US-07): editar el nombre de la sala.
   const [editando, setEditando] = useState(false);
@@ -80,6 +76,20 @@ export function Sala() {
   const [pestana, setPestana] = useState<"chat" | "personas">("chat");
   // El panel de la derecha siempre está a la vista.
   const panelVisible = true;
+  // Al abrirse el teclado del celular queda menos alto: lo que se está escribiendo se trae otra vez a la vista, por
+  // encima de la barra. Solo en celular: en computador la sala no se desplaza.
+  useEffect(() => {
+    const alCambiarAlto = () => {
+      const campo = document.activeElement;
+      if (window.innerWidth < 1024 && campo?.matches("#panel-sala :is(input, textarea)")) campo.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("resize", alCambiarAlto);
+    window.visualViewport?.addEventListener("resize", alCambiarAlto);
+    return () => {
+      window.removeEventListener("resize", alCambiarAlto);
+      window.visualViewport?.removeEventListener("resize", alCambiarAlto);
+    };
+  }, []);
   const botonChat = useRef<HTMLButtonElement>(null);
   const botonPersonas = useRef<HTMLButtonElement>(null);
 
@@ -105,6 +115,11 @@ export function Sala() {
 
   // Con la sala cargada se abre el tiempo real y se entra a ella con su ID oficial (US-08).
   const tiempoReal = useSalaTiempoReal(sala?.id ?? "", sala !== null);
+  useEffect(() => {
+    if (!creada || !tiempoReal.unida) return;
+    const temporizador = setTimeout(() => setMostrarCreada(false), 5000);
+    return () => clearTimeout(temporizador);
+  }, [creada, tiempoReal.unida]);
   // Mensajes del chat (US-10).
   const { mensajes, fusionar } = useMensajesSala(tiempoReal.cliente);
   // Historial: los últimos mensajes guardados se piden al entrar a la sala (US-11).
@@ -148,7 +163,7 @@ export function Sala() {
   }, [fuera]);
 
   async function responderEntrada(uid: string, aceptar: boolean) {
-    if (await participacion.enviar("anfitrion:admitir", { uid, aceptar })) enfocarMicrofono();
+    if (await participacion.enviar("anfitrion:admitir", { uid, aceptar })) enfocarControl();
   }
 
   // Cambios que hace el anfitrión con la sala abierta: nuevo nombre o eliminación (US-07).
@@ -207,6 +222,7 @@ export function Sala() {
 
   function avisar(texto: string, milisegundos = 3000) {
     setMensaje(texto);
+    setMomentoMensaje(Date.now());
     if (temporizadorAviso.current) clearTimeout(temporizadorAviso.current);
     temporizadorAviso.current = setTimeout(() => setMensaje((actual) => (actual === texto ? "" : actual)), milisegundos);
   }
@@ -225,6 +241,8 @@ export function Sala() {
 
   // Un solo aviso a la vez: el de una acción reciente (copiar, editar…) tiene prioridad sobre «Sala creada» (5 s).
   const aviso = mensaje || (creada && mostrarCreada ? "Sala creada. Eres su anfitrión." : "");
+  // La key cambia con cada aviso: así el lector de pantalla también anuncia uno repetido («ID copiado» dos veces).
+  const avisosPropios = aviso ? [{ id: mensaje ? -momentoMensaje : 0, texto: aviso, momento: mensaje ? momentoMensaje : 0, tipo: "hecho" as const }] : [];
 
   const ICONO_ATRAS = (
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -271,17 +289,18 @@ export function Sala() {
   const motivoSinPantalla = comparto
     ? ""
     : !sePuedeCompartir
-      ? "Este navegador no permite compartir la pantalla. Usa un computador."
+      ? "Tu navegador no permite compartir pantalla"
       : presentador
-        ? `${nombrePresentador} está presentando su pantalla. Espera a que termine.`
+        ? `${nombrePresentador} está compartiendo su pantalla`
         : videollamada.estado !== "dentro"
           ? "Podrás compartir tu pantalla cuando entres a la videollamada."
           : "";
 
-  // Confirma que empecé o terminé, también si lo detuve desde el botón del navegador.
+  // Al empezar queda el aviso fijo «Estás presentando tu pantalla»; al terminar (también desde el botón del navegador) se confirma.
   const compartiaAntes = useRef(false);
   useEffect(() => {
-    if (comparto !== compartiaAntes.current) avisar(comparto ? "Estás compartiendo tu pantalla" : "Dejaste de compartir tu pantalla", 2000);
+    if (!compartiaAntes.current && comparto) participacion.avisar("Estás presentando tu pantalla", "anuncio");
+    if (compartiaAntes.current && !comparto) avisar("Dejaste de compartir tu pantalla", 2000);
     compartiaAntes.current = comparto;
   }, [comparto]);
 
@@ -336,7 +355,7 @@ export function Sala() {
       title={texto}
       onClick={() => {
         alCerrar();
-        enfocarMicrofono();
+        enfocarControl();
       }}
       className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10"
     >
@@ -381,6 +400,81 @@ export function Sala() {
       </div>
     );
   };
+
+  // Avisos que se quedan, en el orden de la pila: primero lo que me pasa a mí.
+  const fijos = (
+    <>
+      {videollamada.estado === "rechazada" && (
+        <AvisoFijo
+          color="error"
+          icono="error"
+          anunciar
+          accion={
+            <button type="button" onClick={videollamada.reintentar} className="min-h-8 font-bold underline">
+              Intentar de nuevo
+            </button>
+          }
+        >
+          {videollamada.error}
+        </AvisoFijo>
+      )}
+      {comparto && (
+        <AvisoFijo
+          color="principal"
+          icono="pantalla"
+          accion={
+            <button
+              type="button"
+              onClick={() => {
+                videollamada.dejarPantalla();
+                enfocarControl("pantalla");
+              }}
+              className="min-h-8 rounded-xl bg-sala-tarjeta px-3 font-bold text-enlace hover:bg-principal-suave"
+            >
+              Dejar de compartir
+            </button>
+          }
+        >
+          Estás presentando tu pantalla
+        </AvisoFijo>
+      )}
+      {mostrarPermisos && (
+        <AvisoFijo
+          color="error"
+          icono="error"
+          anunciar
+          accion={
+            <button type="button" onClick={activarMedios} className="min-h-9 w-full rounded-xl bg-principal px-3 font-bold text-white hover:bg-enlace dark:hover:text-fondo">
+              {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
+            </button>
+          }
+          cerrar={botonCerrar("Cerrar el aviso de cámara y micrófono", () => setPermisosCerrado(true))}
+        >
+          {medios.estado === "denegado"
+            ? "Tu cámara y tu micrófono están bloqueados. Los demás no te ven ni te escuchan, pero puedes usar el chat."
+            : medios.estado === "fallo"
+              ? medios.error
+              : "Entraste sin cámara ni micrófono. Los demás no te ven ni te escuchan, pero puedes usar el chat."}
+        </AvisoFijo>
+      )}
+      {!comparto && presentador && (
+        <AvisoFijo color="info" icono="pantalla">
+          {nombrePresentador} está presentando su pantalla
+        </AvisoFijo>
+      )}
+      {/* Alguien espera entrar (solo el anfitrión). La lista completa está en Participantes. */}
+      {moderacion && moderacion.esperando.length > 0 && (
+        <AvisoFijo
+          color="info"
+          icono="anfitrion"
+          accion={<BotonesEntrada persona={moderacion.esperando[0]} alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)} />}
+        >
+          <b>{moderacion.esperando[0].username}</b> quiere entrar
+          {moderacion.esperando.length > 1 && ` · y ${moderacion.esperando.length - 1} más`}
+        </AvisoFijo>
+      )}
+    </>
+  );
 
   const barraControles = (
     <div
@@ -505,16 +599,10 @@ export function Sala() {
     </div>
   );
 
-  // Sin soporte, el motivo también queda a la vista junto a la barra (en un celular no hay «title»).
-  const notaSinSoporte = !sePuedeCompartir && (
-    <p aria-hidden="true" className="text-center text-xs text-suave">
-      {motivoSinPantalla}
-    </p>
-  );
-
   return (
-    // La sala ocupa toda la pantalla: mosaico, panel de chat y participantes, y controles siempre accesibles.
-    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col overflow-hidden bg-sala-fondo focus:outline-none">
+    // En computador la sala ocupa justo la pantalla. En celular se desplaza (Figma M07): video de alto fijo, panel con alto
+    // suficiente para leer y la barra de controles pegada abajo.
+    <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none max-lg:overflow-y-auto lg:overflow-hidden">
       <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
         <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
@@ -588,21 +676,17 @@ export function Sala() {
           <h1 className="text-2xl font-bold">Sala</h1>
         )}
 
-        {/* Avisos (ID copiado, sala actualizada, sala creada…): flotan hacia el centro de la cabecera (en celular, sobre la barra de controles) y no mueven nada de la pantalla. */}
-        {aviso && (
-          <p
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none fixed inset-x-3 bottom-24 z-30 mx-auto w-fit max-w-[calc(100vw-1.5rem)] rounded-2xl bg-exito-fondo px-4 py-2 text-sm font-medium text-exito shadow-[0_6px_20px_rgba(31,122,63,0.2)] lg:absolute lg:inset-x-auto lg:bottom-auto lg:left-1/2 lg:top-1/2 lg:mx-0 lg:max-w-sm lg:-translate-x-1/2 lg:-translate-y-1/2"
-          >
-            ✓ {aviso}
-          </p>
-        )}
-
         <div className="ml-auto flex items-center gap-3">
           <ThemeToggle className="inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave" />
         </div>
       </header>
+
+      {/* Antes de entrar todavía no hay pila de avisos (por ejemplo, al copiar el ID desde la sala de espera). */}
+      {aviso && !tiempoReal.unida && (
+        <p role="status" className="mx-auto mb-2 w-fit max-w-[calc(100%-1.5rem)] shrink-0 rounded-2xl bg-exito-fondo px-4 py-2 text-sm font-semibold text-exito">
+          {aviso}
+        </p>
+      )}
 
       {cargando ? (
         centro(
@@ -641,74 +725,25 @@ export function Sala() {
           )
         ) : (
           <>
-            {videollamada.estado === "rechazada" && (
-              <div role="status" className="mx-3 mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error sm:mx-4">
-                <span>{videollamada.error}</span>
-                <button type="button" onClick={videollamada.reintentar} className="min-h-9 font-bold underline">
-                  Intentar de nuevo
-                </button>
-              </div>
-            )}
-
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 sm:px-4 sm:pb-3 lg:flex-row lg:pb-4">
+            <div className="relative flex flex-[1_0_auto] flex-col px-3 sm:px-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden lg:pb-4">
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
-              <div
-                className={`relative flex min-w-0 flex-none lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 ${
-                  personas.length > 4 || (hayDestacada && personas.length > 1)
-                    ? "h-[52dvh] min-h-[16rem] max-h-[56dvh]"
-                    : // con un mensaje dentro del cuadro (permisos, sala vacía o alguien que espera) el celular necesita más alto
-                      mostrarPermisos || mostrarInvitacion || (moderacion?.esperando.length ?? 0) > 0
-                      ? "h-[48dvh] min-h-[17rem] max-h-[52dvh]"
-                      : "h-[34dvh] min-h-[9rem] max-h-[42dvh]"
-                }`}
-              >
+              <div className="relative flex min-w-0 flex-none lg:min-h-0 lg:flex-1">
                 <div
                   className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20 ${
                     // sitio para las flechas de página; con alguien en grande hay menos personas por página
-                    personas.length > 4 || (hayDestacada && personas.length > 3) ? "max-lg:pb-[5.75rem]" : ""
+                    personas.length > (hayDestacada ? 4 : 6) ? "max-lg:pb-[5.75rem]" : ""
                   }`}
                 >
-                  {mostrarPermisos && (
-                    <div role="status" className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-error-fondo px-3 py-2 text-xs font-semibold text-error sm:px-4 sm:text-sm lg:absolute lg:left-1/2 lg:top-6 lg:z-[9] lg:mb-0 lg:w-[min(36rem,calc(100%-13rem))] lg:-translate-x-1/2 lg:shadow-lg">
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" />
-                      </svg>
-                      <span className="min-w-0 flex-1 basis-0 lg:basis-48">
-                        {medios.estado === "denegado"
-                          ? "Tu cámara y tu micrófono están bloqueados. Los demás no te ven ni te escuchan, pero puedes usar el chat."
-                          : medios.estado === "fallo"
-                            ? medios.error
-                            : "Entraste sin cámara ni micrófono. Los demás no te ven ni te escuchan, pero puedes usar el chat."}
-                      </span>
-                      {/* En celular el botón pasa abajo, para que la X quede en la línea del texto. */}
-                      <button type="button" onClick={activarMedios} className="min-h-9 rounded-xl max-lg:order-last max-lg:basis-full bg-principal px-3 font-bold text-white hover:bg-enlace">
-                        {medios.estado === "denegado" ? "Cómo activarlos" : medios.estado === "fallo" ? "Reintentar" : "Activarlos"}
-                      </button>
-                      {botonCerrar("Cerrar el aviso de cámara y micrófono", () => setPermisosCerrado(true))}
-                    </div>
-                  )}
-                  {/* Alguien espera entrar (solo el anfitrión). Se anuncia desde AvisosSala; la lista completa está en Participantes. */}
-                  {moderacion && moderacion.esperando.length > 0 && (
-                    <div className="mb-2 flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1.5 rounded-2xl bg-principal-suave px-3 py-2 text-sm">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">
-                        <b>{moderacion.esperando[0].username}</b> quiere entrar
-                        {moderacion.esperando.length > 1 && ` · y ${moderacion.esperando.length - 1} más`}
-                      </span>
-                      <BotonesEntrada persona={moderacion.esperando[0]} alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)} />
-                    </div>
-                  )}
-                  {hayPantalla && (
-                    <p className="mb-1.5 shrink-0 truncate px-1 text-center text-xs font-semibold text-enlace sm:text-sm">
-                      {comparto ? "Estás presentando tu pantalla" : `${nombrePresentador} está presentando su pantalla`}
-                    </p>
-                  )}
                   <AvisosSala
+                    fijos={fijos}
                     // Las entradas y salidas ya las avisa la presencia de la sala.
-                    avisos={[...avisos, ...participacion.avisos, ...videollamada.avisos.filter((a) => a.tipo !== "entra" && a.tipo !== "sale")]}
+                    avisos={[...avisosPropios, ...avisos, ...participacion.avisos, ...videollamada.avisos.filter((a) => a.tipo !== "entra" && a.tipo !== "sale")]}
                     errores={videollamada.remotos
                       .filter((r) => r.conexion === "error")
                       .map((r) => `No pudimos conectar el video con ${r.username}. Revisa tu internet.`)}
                   />
+                  {/* En celular el alto es fijo: 290 px con hasta 4 personas y más si hay otra fila o alguien en grande. */}
+                  <div className={`flex min-h-0 flex-col lg:h-auto lg:flex-1 ${hayDestacada && personas.length > 1 ? "h-[340px]" : personas.length > 4 ? "h-[400px]" : "h-[290px]"}`}>
                   <MosaicoPersonas
                     personas={personas}
                     miUid={miUid}
@@ -722,6 +757,7 @@ export function Sala() {
                     manos={manos}
                     reacciones={participacion.reacciones}
                   />
+                  </div>
                   {/* Estado vacío (US-09): solo estás tú. */}
                   {mostrarInvitacion && (
                     <div className={`mt-2 flex shrink-0 items-center gap-3 self-center rounded-2xl bg-sala-tarjeta px-4 py-2 lg:absolute lg:left-1/2 lg:z-[9] lg:mt-0 lg:w-max lg:max-w-[calc(100%-10rem)] lg:-translate-x-1/2 lg:bottom-36 text-xs shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:ring-1 dark:ring-white/10 sm:text-sm`}>
@@ -740,18 +776,18 @@ export function Sala() {
                   <SonidoRemoto remotos={videollamada.remotos} silenciado={silenciado} volumenes={volumenes} />
                 </div>
 
-                <div className={`absolute inset-x-0 hidden flex-col items-center gap-0.5 lg:flex ${sePuedeCompartir ? "bottom-5" : "bottom-1"}`}>
+                <div className="absolute inset-x-0 hidden flex-col items-center bottom-5 lg:flex">
                   {barraControles}
-                  {notaSinSoporte}
                 </div>
               </div>
 
-              {/* Panel flotante a la derecha: dos pestañas, Chat y Participantes. */}
+              {/* Panel flotante a la derecha: dos pestañas, Chat y Participantes. En celular va debajo del video, con alto para
+                  leer varios mensajes (mínimo 360 px); «scroll-mb» deja lo que recibe el foco por encima de la barra. */}
               <section
                 id="panel-sala"
                 aria-label="Chat y participantes"
-                className={`flex min-h-0 flex-col overflow-hidden transition-[width,margin,padding,visibility] duration-300 ease-in-out lg:-my-3 lg:flex-none lg:py-3 ${
-                  panelVisible ? "visible flex-1 lg:-mr-3 lg:ml-1 lg:w-[calc(26rem+1.5rem)] lg:px-3" : "invisible max-lg:hidden lg:w-0"
+                className={`flex min-h-0 flex-col overflow-hidden transition-[width,margin,padding,visibility] duration-300 ease-in-out max-lg:mt-3 max-lg:[&_*]:scroll-mb-24 lg:-my-3 lg:flex-none lg:py-3 ${
+                  panelVisible ? "visible flex-[1_0_max(22.5rem,min(30rem,100dvh-7rem))] lg:-mr-3 lg:ml-1 lg:w-[calc(26rem+1.5rem)] lg:px-3" : "invisible max-lg:hidden lg:w-0"
                 }`}
               >
                 {/* El contenido conserva su ancho y se desliza: entra tirando hacia la izquierda y sale hacia la derecha. */}
@@ -830,7 +866,7 @@ export function Sala() {
                             <PanelModeracion
                               moderacion={moderacion}
                               alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)}
-                              alReadmitir={(uid) => void participacion.enviar("anfitrion:readmitir", { uid }).then((pudo) => pudo && enfocarMicrofono())}
+                              alReadmitir={(uid) => void participacion.enviar("anfitrion:readmitir", { uid }).then((pudo) => pudo && enfocarControl())}
                             />
                           )
                         }
@@ -851,10 +887,10 @@ export function Sala() {
                 </div>
               </section>
 
-              {/* En pantallas angostas la barra de controles va debajo del panel. */}
-              <div className="flex shrink-0 flex-col items-center gap-1 px-1 pb-1 pt-2 lg:hidden">
+              {/* En celular la barra queda pegada abajo. Al ser «sticky» ocupa su propio lugar al final (más 16 px de margen):
+                  nada queda escondido detrás, aunque la barra cambie de alto. */}
+              <div className="pointer-events-none sticky bottom-0 z-20 mt-4 flex shrink-0 justify-center pb-2 *:pointer-events-auto lg:hidden">
                 {barraControles}
-                {notaSinSoporte}
               </div>
             </div>
           </>
