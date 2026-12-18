@@ -226,6 +226,17 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
   // Acciones de cada mensaje. Se ven al pasar el mouse o enfocar con el teclado, y siempre en pantallas táctiles.
   const accionesDe = (m: Mensaje, alinear: string) => (
     <div className={`flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${alinear}`}>
+      {/* Primero «Fijar» (solo el anfitrión) y luego «Responder». El mensaje ya fijado no lo ofrece: se quita con la X de arriba. */}
+      {soyAnfitrion && fijado?.id !== m.id && (
+        <button
+          type="button"
+          aria-label={`Fijar el mensaje de ${m.uid === miUid ? "ti" : m.username}`}
+          onClick={() => alFijar(m.id)}
+          className="min-h-8 rounded-lg px-2 text-xs font-bold text-enlace hover:bg-principal-suave"
+        >
+          Fijar
+        </button>
+      )}
       <button
         type="button"
         aria-label={`Responder a ${m.uid === miUid ? "tu mensaje" : `${m.username}`}`}
@@ -234,17 +245,6 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
       >
         Responder
       </button>
-      {soyAnfitrion && (
-        <button
-          type="button"
-          aria-label={`Fijar el mensaje de ${m.uid === miUid ? "ti" : m.username}`}
-          aria-pressed={fijado?.id === m.id}
-          onClick={() => alFijar(fijado?.id === m.id ? null : m.id)}
-          className="min-h-8 rounded-lg px-2 text-xs font-bold text-enlace hover:bg-principal-suave"
-        >
-          {fijado?.id === m.id ? "Quitar fijado" : "Fijar"}
-        </button>
-      )}
     </div>
   );
 
