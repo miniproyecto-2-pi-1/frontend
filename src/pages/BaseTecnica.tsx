@@ -84,7 +84,7 @@ export function BaseTecnica() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="mb-2 text-3xl font-bold">Base técnica</h1>
+      <h1 className="mb-2 text-2xl font-bold">Base técnica</h1>
       <p className="mb-6 text-suave">
         Esta pantalla pide un dato a la API. La API lo lee de Firestore y la aplicación lo muestra aquí.
       </p>

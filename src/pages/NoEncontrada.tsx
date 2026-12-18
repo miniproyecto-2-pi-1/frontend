@@ -9,7 +9,7 @@ export function NoEncontrada() {
       <p aria-hidden="true" className="mb-2 text-7xl font-bold leading-none text-enlace">
         404
       </p>
-      <h1 className="mb-3 text-3xl font-bold">Página no encontrada</h1>
+      <h1 className="mb-3 text-2xl font-bold">Página no encontrada</h1>
       <p className="mb-6 text-suave">La dirección no existe o la sala ya no está disponible.</p>
       <Link to="/salas" className="btn-principal">
         Ir a Mis salas

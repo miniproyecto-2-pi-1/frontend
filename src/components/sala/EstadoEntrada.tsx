@@ -30,7 +30,7 @@ export function EstadoEntrada({ estado, sala, alReintentar }: { estado: Exclude<
   return (
     <section aria-labelledby="estado-entrada" className="tarjeta mt-[8dvh] w-full max-w-md text-center">
       {estado === "espera" && <span aria-hidden="true" className="mx-auto mb-4 block size-9 animate-spin rounded-full border-[3px] border-principal/25 border-t-principal" />}
-      <h2 id="estado-entrada" ref={encabezado} tabIndex={-1} className="text-xl font-bold focus:outline-none!">
+      <h2 id="estado-entrada" ref={encabezado} tabIndex={-1} className="text-lg font-bold focus:outline-none!">
         {titulo}
       </h2>
       <p className="mt-1 font-semibold text-enlace [overflow-wrap:anywhere]">{sala}</p>

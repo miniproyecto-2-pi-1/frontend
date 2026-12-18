@@ -115,7 +115,7 @@ export function ElegirUsername() {
 
   return (
     <div className="mx-auto w-full max-w-xl">
-      <h1 className="mb-1 text-3xl font-bold sm:text-center">Elige tu nombre de usuario</h1>
+      <h1 className="mb-1 text-2xl font-bold sm:text-center">Elige tu nombre de usuario</h1>
       <p className="mb-6 text-suave sm:text-center">Elige cómo te verán en las salas.</p>
 
       <form

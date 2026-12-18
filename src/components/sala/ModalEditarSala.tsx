@@ -64,7 +64,7 @@ export function ModalEditarSala({ sala, iniciadorRef, alCerrar, alGuardada }: Pr
 
   return (
     <ModalAccesible
-      titulo="Editar sala"
+      titulo="Cambiar nombre de sala"
       descripcion={`El ID de la sala (${sala.id}) no cambia.`}
       alCerrar={alCerrar}
       ocupado={guardando}

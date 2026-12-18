@@ -181,7 +181,7 @@ export function Ingreso() {
         <div>
           <h1
             id="titulo-ingreso"
-            className="mb-1 text-3xl font-bold"
+            className="mb-1 text-2xl font-bold"
           >
             ¡Qué bueno verte!
           </h1>

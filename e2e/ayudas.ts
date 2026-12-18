@@ -229,7 +229,7 @@ export async function cerrarSalaDePrueba(a: Participante, otros: Participante[],
     if (await sinMedios.isVisible()) await sinMedios.click();
     await a.pagina.getByRole("button", { name: /^Más acciones de la sala/ }).click();
     await a.pagina.getByRole("button", { name: "Eliminar sala", exact: true }).click();
-    await a.pagina.getByRole("dialog").getByRole("button", { name: "Eliminar sala", exact: true }).click();
+    await a.pagina.getByRole("dialog").getByRole("button", { name: "Eliminar para todos", exact: true }).click();
     await a.pagina.waitForURL("**/salas", { timeout: 15_000 });
   } catch {
     console.warn(`No se pudo eliminar la sala de prueba ${salaId}; elimínala a mano.`);

@@ -117,7 +117,7 @@ export function ModalAccesible({
       >
         <h2
           id="modal-titulo"
-          className="mb-2 text-xl font-bold"
+          className="mb-2 text-lg font-bold"
         >
           {titulo}
         </h2>
