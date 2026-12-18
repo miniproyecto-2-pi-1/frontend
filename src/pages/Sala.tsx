@@ -64,7 +64,33 @@ function Etiquetado({ texto, className = "", children }: { texto: string; classN
   );
 }
 
-const CLASE_ACCION = "min-h-9 rounded-lg bg-sala-tarjeta px-3 text-left text-sm font-bold text-enlace ring-1 ring-borde hover:bg-principal-suave";
+// Solo el ícono de enlace, junto a «Copiar ID». El nombre aparece en un aviso al acercar el mouse o enfocar con el teclado
+// (y lo lee el lector de pantalla por aria-label).
+function BotonCopiarEnlace({ etiqueta, alPulsar }: { etiqueta: string; alPulsar: () => void }) {
+  return (
+    <span className="group/enlace relative inline-flex">
+      <button
+        type="button"
+        aria-label={etiqueta}
+
+        onClick={alPulsar}
+        className="inline-flex size-9 items-center justify-center rounded-xl bg-principal-suave text-enlace transition-colors hover:bg-principal hover:text-white"
+      >
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+        </svg>
+      </button>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 w-max -translate-x-1/2 rounded-lg bg-texto px-2.5 py-1 text-xs font-semibold text-fondo opacity-0 shadow-lg transition-opacity group-hover/enlace:opacity-100 group-focus-within/enlace:opacity-100"
+      >
+        Copiar enlace
+      </span>
+    </span>
+  );
+}
+
+const CLASE_ACCION = "min-h-8 w-full rounded-lg px-2.5 text-left text-xs font-bold text-enlace hover:bg-principal-suave";
 
 export function Sala() {
   const { id = "" } = useParams();
@@ -440,7 +466,7 @@ export function Sala() {
     if (!moderacion) return null;
     const { uid, username } = persona;
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-0.5 border-t border-borde pt-1.5">
         {estado.medios?.microfono && (
           <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:silenciar", { uid })}>
             Apagar su micrófono
@@ -763,14 +789,7 @@ export function Sala() {
                 </svg>
                 Copiar ID
               </button>
-              <button
-                type="button"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
-                aria-label={`Copiar enlace de la sala ${sala.nombre}`}
-                onClick={() => void copiarEnlace()}
-              >
-                Copiar enlace
-              </button>
+              <BotonCopiarEnlace etiqueta={`Copiar enlace de la sala ${sala.nombre}`} alPulsar={() => void copiarEnlace()} />
             </span>
           </>
         ) : (
@@ -872,9 +891,9 @@ export function Sala() {
                       <button type="button" onClick={() => void copiar()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
                         Copiar ID
                       </button>
-                      <button type="button" onClick={() => void copiarEnlace()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
-                        Copiar enlace
-                      </button>
+                      <span className="hidden lg:inline-flex">
+                        <BotonCopiarEnlace etiqueta="Copiar enlace de la sala" alPulsar={() => void copiarEnlace()} />
+                      </span>
                       {botonCerrar("Cerrar la invitación", () => setInvitacionCerrada(true))}
                     </div>
                   )}
