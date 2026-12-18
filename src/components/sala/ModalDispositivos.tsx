@@ -12,10 +12,13 @@ export function ModalDispositivos({
   medios,
   iniciadorRef,
   alCerrar,
+  alPermitir,
 }: {
   medios: ReturnType<typeof useMediosPropios>;
   iniciadorRef: RefObject<HTMLButtonElement | null>;
   alCerrar: () => void;
+  // Pide el permiso del navegador (y enciende cámara y micrófono). Solo se llama si la persona lo pulsa.
+  alPermitir: () => void;
 }) {
   const id = useId();
   const [dispositivos, setDispositivos] = useState<MediaDeviceInfo[]>([]);
@@ -38,8 +41,21 @@ export function ModalDispositivos({
     if (!pudo) setError(`No pudimos usar ese dispositivo (${texto.toLowerCase()}). Revisa que esté conectado y que otra aplicación no lo esté usando.`);
   }
 
+  // Sin permiso el navegador no dice qué dispositivos hay (no da sus identificadores). Abrir esta ventana no lo pide:
+  // se ofrece un botón, y la cámara y el micrófono solo se encienden si la persona lo elige.
+  const sinPermiso = !medios.flujo && !dispositivos.some((d) => (d.kind === "videoinput" || d.kind === "audioinput") && d.deviceId !== "");
+
   return (
     <ModalAccesible titulo="Cámara y micrófono" alCerrar={alCerrar} iniciadorRef={iniciadorRef}>
+      {sinPermiso ? (
+        <div className="mb-5 space-y-3">
+          <p>Todavía no has dado permiso a la cámara ni al micrófono, así que no podemos mostrar tus dispositivos.</p>
+          <p className="text-sm text-suave">Si das el permiso, se encenderán la cámara y el micrófono. Luego podrás elegir cuáles usar aquí.</p>
+          <button type="button" data-foco-inicial className="btn-principal w-full" onClick={alPermitir}>
+            Permitir cámara y micrófono
+          </button>
+        </div>
+      ) : (
       <div className="mb-5 space-y-4">
         {TIPOS.map(({ tipo, clase, texto, vacio }) => {
           const opciones = dispositivos.filter((d) => d.kind === clase && d.deviceId !== "");
@@ -75,9 +91,10 @@ export function ModalDispositivos({
           </p>
         )}
       </div>
+      )}
       <div className="flex justify-end">
-        <button type="button" onClick={alCerrar} className="btn-principal">
-          Listo
+        <button type="button" onClick={alCerrar} className={sinPermiso ? "btn-secundario" : "btn-principal"}>
+          {sinPermiso ? "Ahora no" : "Listo"}
         </button>
       </div>
     </ModalAccesible>

@@ -708,8 +708,7 @@ export function Sala() {
             ruta: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
             alElegir: (boton) => {
               iniciadorRef.current = boton;
-              if (medios.flujo) setVentana("dispositivos");
-              else activarMedios(); // sin permiso el navegador no dice qué dispositivos hay
+              setVentana("dispositivos"); // abrir la ventana no pide permiso ni enciende nada
             },
           },
           {
@@ -1057,7 +1056,15 @@ export function Sala() {
               alConfirmar={() => participacion.enviar("anfitrion:expulsar", { uid: porExpulsar.uid })}
             />
           )}
-          {ventana === "dispositivos" && <ModalDispositivos medios={medios} iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
+          {ventana === "dispositivos" && <ModalDispositivos
+              medios={medios}
+              iniciadorRef={iniciadorRef}
+              alCerrar={() => setVentana(null)}
+              alPermitir={() => {
+                setVentana(null);
+                activarMedios();
+              }}
+            />}
           {eligiendoPantalla && (
             <ModalElegirPantalla
               iniciadorRef={iniciadorRef}
