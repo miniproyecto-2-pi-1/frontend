@@ -13,6 +13,7 @@ import { MenuMas } from "../components/sala/MenuMas";
 import { ModalAtajos } from "../components/sala/ModalAtajos";
 import { ModalDispositivos } from "../components/sala/ModalDispositivos";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
+import { ModalElegirPantalla } from "../components/sala/ModalElegirPantalla";
 import { ModalExpulsar } from "../components/sala/ModalExpulsar";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { VentanaPedirPermiso, VentanaPermisoDenegado } from "../components/sala/PermisosMedios";
@@ -82,6 +83,7 @@ export function Sala() {
   // Acciones del anfitrión (US-07): editar el nombre de la sala.
   const [editando, setEditando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
+  const [eligiendoPantalla, setEligiendoPantalla] = useState(false);
   // El anfitrión eliminó la sala mientras estabas dentro (evento «sala-eliminada»).
   const [eliminadaPorAnfitrion, setEliminadaPorAnfitrion] = useState(false);
   const iniciadorRef = useRef<HTMLButtonElement | null>(null);
@@ -315,6 +317,13 @@ export function Sala() {
     if (!medios.flujo) return activarMedios();
     const quedo = await medios.alternarCamara();
     avisar(quedo === null ? "No pudimos encender la cámara." : quedo ? "Cámara encendida" : "Cámara apagada", 2000);
+  }
+
+  // Antes del selector del navegador se explica qué se va a elegir (una sola vez por sesión del navegador).
+  function pedirCompartir() {
+    if (sessionStorage.getItem("pantallaExplicada")) return void videollamada.compartirPantalla();
+    iniciadorRef.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    setEligiendoPantalla(true);
   }
 
   // Compartir pantalla (US-14). En celular los navegadores no lo permiten: el botón lo explica.
@@ -575,7 +584,7 @@ export function Sala() {
       <BotonPantalla
         compartiendo={comparto}
         motivo={motivoSinPantalla}
-        alPulsar={comparto ? videollamada.dejarPantalla : () => void videollamada.compartirPantalla()}
+        alPulsar={comparto ? videollamada.dejarPantalla : () => pedirCompartir()}
         className={claseBoton}
       >
         {icono(<path d={comparto ? "M3 5h18v11H3ZM8 20h8M12 16v4M9.5 8l5 5M14.5 8l-5 5" : "M3 5h18v11H3ZM8 20h8M12 16v4M12 13V8M9.5 10.5 12 8l2.5 2.5"} />)}
@@ -1001,6 +1010,17 @@ export function Sala() {
             />
           )}
           {ventana === "dispositivos" && <ModalDispositivos medios={medios} iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
+          {eligiendoPantalla && (
+            <ModalElegirPantalla
+              iniciadorRef={iniciadorRef}
+              alCerrar={() => setEligiendoPantalla(false)}
+              alContinuar={() => {
+                sessionStorage.setItem("pantallaExplicada", "1");
+                setEligiendoPantalla(false);
+                void videollamada.compartirPantalla();
+              }}
+            />
+          )}
           {ventana === "atajos" && <ModalAtajos iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
 
           {eliminando && (
