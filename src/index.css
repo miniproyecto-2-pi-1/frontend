@@ -122,7 +122,8 @@ main:focus {
   .btn-principal,
   .btn-secundario {
     display: inline-flex;
-    min-height: 2.75rem;
+    min-height: 2.5rem;
+    font-size: 0.9375rem;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
