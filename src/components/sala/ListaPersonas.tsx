@@ -35,6 +35,7 @@ export function ListaPersonas({
   manos = [],
   accionesDe,
   encabezado,
+  pie,
 }: {
   personas: Persona[];
   miUid: string;
@@ -50,6 +51,7 @@ export function ListaPersonas({
   // Lo que el anfitrión puede hacer con esa persona; null si yo no soy el anfitrión.
   accionesDe?: (persona: Persona, estado: EstadoPersona) => ReactNode;
   encabezado?: ReactNode; // va arriba de la lista y se desplaza con ella
+  pie?: ReactNode; // va al final de la lista (por ejemplo, el aviso de invitar a alguien)
 }) {
   const rolDe = (uid: string): Rol => {
     if (anfitrionUid) return uid === anfitrionUid ? "Anfitrión" : "Invitado";
@@ -251,6 +253,8 @@ export function ListaPersonas({
           </li>
         ))}
       </ul>
+
+      {pie}
 
       {texto && visibles.length === 0 && (
         <p role="status" className="px-2 text-sm text-suave">

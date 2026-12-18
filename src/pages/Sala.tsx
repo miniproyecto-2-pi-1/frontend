@@ -438,12 +438,10 @@ export function Sala() {
   // Los mensajes del cuadro de video se pueden cerrar. Vuelven si la situación cambia: otro estado de los permisos,
   // o quedarte otra vez a solas después de haber tenido compañía.
   const [permisosCerrado, setPermisosCerrado] = useState(false);
-  const [invitacionCerrada, setInvitacionCerrada] = useState(false);
-  const acompanado = personas.length > 1;
   useEffect(() => setPermisosCerrado(false), [medios.estado, id]);
-  useEffect(() => setInvitacionCerrada(false), [acompanado, id]);
   const mostrarPermisos = sinMedios && !permisosCerrado;
-  const mostrarInvitacion = personas.length === 1 && !invitacionCerrada;
+  // Estado vacío (US-09): solo estás tú. El aviso va al final de la lista de Participantes.
+  const mostrarInvitacion = personas.length === 1;
 
   // La X de un mensaje.
   const botonCerrar = (texto: string, alCerrar: () => void) => (
@@ -880,24 +878,6 @@ export function Sala() {
                     reacciones={participacion.reacciones}
                   />
                   </div>
-                  {/* Estado vacío (US-09): solo estás tú. */}
-                  {mostrarInvitacion && (
-                    <div className={`mt-2 flex shrink-0 items-center gap-3 self-center rounded-2xl bg-sala-tarjeta px-4 py-2 lg:absolute lg:left-1/2 lg:z-[9] lg:mt-0 lg:w-max lg:max-w-[calc(100%-10rem)] lg:-translate-x-1/2 lg:bottom-36 text-xs shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:ring-1 dark:ring-white/10 sm:text-sm`}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.01" />
-                      </svg>
-                      <span>
-                        Aún no hay nadie más. Comparte el ID <b className="font-mono">{sala.id}</b> para invitar.
-                      </span>
-                      <button type="button" onClick={() => void copiar()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
-                        Copiar ID
-                      </button>
-                      <span className="hidden lg:inline-flex">
-                        <BotonCopiarEnlace etiqueta="Copiar enlace de la sala" alPulsar={() => void copiarEnlace()} />
-                      </span>
-                      {botonCerrar("Cerrar la invitación", () => setInvitacionCerrada(true))}
-                    </div>
-                  )}
                   <SonidoRemoto remotos={videollamada.remotos} silenciado={silenciado} volumenes={volumenes} />
                 </div>
 
@@ -997,6 +977,21 @@ export function Sala() {
                               alCambiarEspera={(activa) => void cambiarEspera(activa)}
                               alReadmitir={(uid) => void participacion.enviar("anfitrion:readmitir", { uid }).then((pudo) => pudo && enfocarControl())}
                             />
+                          )
+                        }
+                        pie={
+                          mostrarInvitacion && (
+                            <div role="status" className="mx-1 mt-2 space-y-2 rounded-xl bg-sala-campo p-3 text-sm">
+                              <p>
+                                Aún no hay nadie más. Comparte el ID <b className="font-mono">{sala.id}</b> para invitar.
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => void copiar()} className="min-h-9 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace hover:bg-principal hover:text-white">
+                                  Copiar ID
+                                </button>
+                                <BotonCopiarEnlace etiqueta="Copiar enlace de la sala" alPulsar={() => void copiarEnlace()} />
+                              </div>
+                            </div>
                           )
                         }
                         manos={manos}
