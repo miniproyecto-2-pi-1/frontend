@@ -57,7 +57,7 @@ test.describe.serial("Herramientas de la sala", () => {
     const audios = () => a.pagina.locator("audio").evaluateAll((lista) => lista.map((x) => [(x as HTMLAudioElement).muted, (x as HTMLAudioElement).volume]));
     expect((await audios()).sort()).toEqual([[false, 0.4], [false, 1]]);
 
-    await a.pagina.getByRole("button", { name: `Silenciar a ${b.username} solo para ti` }).click();
+    await volumen.fill("0"); // con el volumen en 0 queda silenciado solo para mí
     await expect(casilla(a, b)).toHaveAccessibleName(/silenciado para ti/);
     await expect(fila(a, b)).toContainText("Silenciado para ti");
     expect((await audios()).filter(([muted]) => muted)).toHaveLength(1);
@@ -65,7 +65,7 @@ test.describe.serial("Herramientas de la sala", () => {
     await expect(casilla(c, b)).toHaveAccessibleName(/micrófono encendido$/);
     expect(await volumenRecibido(c)).toBeGreaterThan(0.01);
 
-    await a.pagina.getByRole("button", { name: `Silenciar a ${b.username} solo para ti` }).click();
+    await volumen.fill("100");
     await expect(casilla(a, b)).not.toHaveAccessibleName(/silenciado para ti/);
   });
 

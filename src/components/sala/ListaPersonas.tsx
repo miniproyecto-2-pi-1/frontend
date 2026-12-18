@@ -231,7 +231,7 @@ export function ListaPersonas({
               role="group"
               aria-label={`Opciones de ${p.username}`}
               hidden={abierta !== p.uid}
-              // Tras elegir una acción (no el «Silenciar» solo para ti, que se puede alternar) el menú se cierra.
+              // Tras elegir una acción el menú se cierra (el control de volumen no es un botón, así que no lo cierra).
               onClick={(e) => {
                 const boton = (e.target as Element).closest("button");
                 if (boton && boton.getAttribute("aria-pressed") === null) setAbierta(null);
