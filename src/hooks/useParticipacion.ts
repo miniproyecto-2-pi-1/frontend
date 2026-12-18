@@ -17,7 +17,7 @@ export const REACCIONES = [
 export type ReaccionVisible = Reaccion & { id: number };
 
 const DURACION_AVISO_MS = 5000;
-const DURACION_REACCION_MS = 4000;
+const DURACION_REACCION_MS = 2800; // igual que la animación «reaccion» de index.css
 // Los avisos de la sala se muestran en una sola lista: estos empiezan lejos para no repetir el id de los otros.
 const PRIMER_ID = 1_000_000;
 

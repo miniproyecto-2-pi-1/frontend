@@ -176,19 +176,24 @@ main:focus {
   scrollbar-color: var(--separador) transparent;
 }
 
-/* Reacción sobre la casilla de una persona: sube un poco y se desvanece (dura lo mismo que DURACION_REACCION_MS). */
+/* Reacción: sale desde abajo de la pantalla, cruza hasta el centro y se desvanece (dura lo mismo que DURACION_REACCION_MS).
+   Va «fixed» para recorrer toda la pantalla; --desvio la separa un poco del centro para que varias no se tapen. */
 .reaccion {
-  animation: reaccion 4s ease-out forwards;
+  position: fixed;
+  top: 50%;
+  left: calc(50% + var(--desvio, 0px));
+  animation: reaccion 2.8s ease-out forwards;
 }
 @keyframes reaccion {
-  0% { opacity: 0; transform: translateY(1rem) scale(0.6); }
-  10% { opacity: 1; transform: translateY(0) scale(1); }
-  80% { opacity: 1; transform: translateY(-1.5rem); }
-  100% { opacity: 0; transform: translateY(-2rem); }
+  0% { opacity: 0; transform: translate(-50%, 42vh) scale(0.6); }
+  12% { opacity: 1; }
+  70% { opacity: 1; transform: translate(-50%, -2vh) scale(1.3); }
+  100% { opacity: 0; transform: translate(-50%, -6vh) scale(1.5); }
 }
-/* Sin movimiento: se queda quieta y visible hasta que se quita (la regla general la dejaría en el último cuadro). */
+/* Sin movimiento: queda quieta en el centro y visible hasta que se quita (la regla general la dejaría en el último cuadro). */
 @media (prefers-reduced-motion: reduce) {
   .reaccion {
     animation: none !important;
+    transform: translate(-50%, -50%);
   }
 }
