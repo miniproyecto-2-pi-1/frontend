@@ -22,6 +22,7 @@ import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
 import { PanelModeracion } from "../components/sala/PanelModeracion";
 import { PanelChat } from "../components/sala/PanelChat";
 import { SonidoRemoto } from "../components/sala/SonidoRemoto";
+import { enlaceDeSala } from "../validacionSala";
 import { ATAJOS, useAtajos } from "../hooks/useAtajos";
 import { useHistorialSala } from "../hooks/useHistorialSala";
 import { useMediosPropios } from "../hooks/useMediosPropios";
@@ -265,6 +266,17 @@ export function Sala() {
     setMomentoMensaje(Date.now());
     if (temporizadorAviso.current) clearTimeout(temporizadorAviso.current);
     temporizadorAviso.current = setTimeout(() => setMensaje((actual) => (actual === texto ? "" : actual)), milisegundos);
+  }
+
+  async function copiarEnlace() {
+    let texto: string;
+    try {
+      await navigator.clipboard.writeText(enlaceDeSala(sala?.id ?? id));
+      texto = "Enlace copiado. Quien lo abra entra directo a la sala.";
+    } catch {
+      texto = "No pudimos copiar el enlace. Inténtalo de nuevo.";
+    }
+    avisar(texto, 2500);
   }
 
   async function copiar() {
@@ -752,6 +764,14 @@ export function Sala() {
                 </svg>
                 Copiar ID
               </button>
+              <button
+                type="button"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
+                aria-label={`Copiar enlace de la sala ${sala.nombre}`}
+                onClick={() => void copiarEnlace()}
+              >
+                Copiar enlace
+              </button>
             </span>
           </>
         ) : (
@@ -852,6 +872,9 @@ export function Sala() {
                       </span>
                       <button type="button" onClick={() => void copiar()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
                         Copiar ID
+                      </button>
+                      <button type="button" onClick={() => void copiarEnlace()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
+                        Copiar enlace
                       </button>
                       {botonCerrar("Cerrar la invitación", () => setInvitacionCerrada(true))}
                     </div>

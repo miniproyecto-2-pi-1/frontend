@@ -1,6 +1,11 @@
 // Reglas del código (ID) de una sala, iguales a las que usa la API: 8 letras y números, con un guion
 // en medio (por ejemplo K7P2-91XQ). Se aceptan minúsculas, el guion opcional y espacios al inicio o al final.
 
+// Enlace directo a una sala: quien lo abre entra sin copiar ni pegar el código (si no tiene sesión, la inicia y vuelve a la sala).
+export function enlaceDeSala(id: string): string {
+  return `${window.location.origin}/salas/${encodeURIComponent(id)}`;
+}
+
 export const EJEMPLO_ID = "K7P2-91XQ";
 
 export type ResultadoCodigo = { ok: true; id: string } | { ok: false; error: string };
