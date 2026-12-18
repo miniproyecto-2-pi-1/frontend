@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../Avatar";
 import { estadoPersona, pestanaVisible, type MediosPropios } from "./estadoPersona";
 import { IconoMedio } from "./IconosMedios";
@@ -142,13 +142,6 @@ function detalleMedios(camara: boolean, microfono: boolean): string[] {
 // Mosaico con una casilla por persona conectada, como en el prototipo. Cada casilla muestra el video de esa persona
 // si su cámara está encendida, o su avatar si no. Primero, y más grande, va la persona que fijaste o quien presenta su
 // pantalla (US-14); luego tú.
-// Separación horizontal (en vw, de -24 a 24) respecto al centro, fija por persona: así dos reacciones seguidas de gente distinta no se tapan.
-function desvioDe(uid: string): number {
-  let n = 0;
-  for (const c of uid) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  return ((n % 9) - 4) * 6;
-}
-
 export function MosaicoPersonas({
   personas,
   miUid,
@@ -295,16 +288,10 @@ export function MosaicoPersonas({
           </span>
         )}
 
-        {/* La reacción cruza la pantalla hasta el centro y se desvanece; el lector de pantalla la anuncia desde AvisosSala. */}
+        {/* La reacción sube y se desvanece; el lector de pantalla la anuncia desde AvisosSala. */}
         {reaccion && (
-          <span
-            key={reaccion.id}
-            aria-hidden="true"
-            className="reaccion pointer-events-none z-40 flex flex-col items-center text-6xl sm:text-7xl"
-            style={{ "--desvio": `${desvioDe(persona.uid)}vw` } as CSSProperties}
-          >
+          <span key={reaccion.id} aria-hidden="true" className="reaccion pointer-events-none absolute inset-x-0 bottom-10 z-[2] text-center text-4xl sm:bottom-14 sm:text-5xl">
             {reaccion.emoji}
-            <span className="mt-1 rounded-full bg-sala-tarjeta px-2.5 py-0.5 text-xs font-bold text-texto shadow">{persona.uid === miUid ? "Tú" : persona.username}</span>
           </span>
         )}
 
