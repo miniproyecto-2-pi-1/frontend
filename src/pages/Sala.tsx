@@ -41,8 +41,10 @@ import type { SalaPropia } from "./MisSalas";
 // Confirmación que se ve en Mis salas al salir (como en el prototipo).
 const AVISO_SALIDA = "Saliste de la sala. Tu cámara y tu micrófono se apagaron.";
 
-const RUTA_SONIDO = "M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14";
-const RUTA_SIN_SONIDO = "M11 5 6 9H3v6h3l5 4ZM16 9l5 6M21 9l-5 6";
+// «Silenciar a los demás»: una persona y un parlante. Con ondas, se oye a los demás; con una X, están silenciados.
+const RUTA_PERSONA_ALTAVOZ = "M6.5 10a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6M1.5 19.5v-1a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v1M13.5 10v4h2l3 2.5v-9l-3 2.5Z";
+const RUTA_SONIDO = `${RUTA_PERSONA_ALTAVOZ}M20.5 9.5a3.5 3.5 0 0 1 0 5`;
+const RUTA_SIN_SONIDO = `${RUTA_PERSONA_ALTAVOZ}M20 10l3 4M23 10l-3 4`;
 
 // Cuando desaparece lo que tenía el foco, pasa a un botón de la barra (el micrófono, o el que se diga) para no volver al principio de la página.
 // (La barra se pinta dos veces: se toma la que se ve.)
@@ -677,6 +679,19 @@ export function Sala() {
           </div>
         </MenuMas>
       </Etiquetado>
+      {/* En celular no cabe: está en «Más opciones». */}
+      <Etiquetado texto={silenciado ? "Activar" : "Silenciar"} className="max-sm:hidden acostado:hidden">
+      <button
+        type="button"
+        onClick={alternarSilencio}
+        aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        className={`${claseBoton} max-sm:hidden acostado:hidden ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
+      >
+        {icono(<path d={silenciado ? RUTA_SIN_SONIDO : RUTA_SONIDO} />)}
+      </button>
+
+      </Etiquetado>
       <Etiquetado texto="Más">
       <MenuMas
         className={claseBoton}
@@ -710,19 +725,6 @@ export function Sala() {
       </MenuMas>
       </Etiquetado>
       <span aria-hidden="true" className="h-7 w-px bg-borde acostado:hidden" />
-      {/* En celular no cabe: está en «Más opciones». */}
-      <Etiquetado texto="Silenciar" className="max-sm:hidden acostado:hidden">
-      <button
-        type="button"
-        onClick={alternarSilencio}
-        aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
-        title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
-        className={`${claseBoton} max-sm:hidden acostado:hidden ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
-      >
-        {icono(<path d={silenciado ? RUTA_SIN_SONIDO : RUTA_SONIDO} />)}
-      </button>
-
-      </Etiquetado>
 
       <Etiquetado texto="Salir">
       <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16 acostado:w-10`}>
