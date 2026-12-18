@@ -589,32 +589,33 @@ export function MisSalas() {
                     </svg>
                   </Link>
 
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 font-bold text-enlace no-underline transition-colors hover:bg-principal-suave"
-                    aria-label={`Copiar ID de ${sala.nombre}`}
-                    onClick={() =>
-                      void copiar(sala.id)
-                    }
-                  >
-                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="9" y="9" width="11" height="11" rx="2" />
-                      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-                    </svg>
-                    Copiar ID
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 font-bold text-enlace no-underline transition-colors hover:bg-principal-suave"
+                      aria-label={`Copiar ID de ${sala.nombre}`}
+                      onClick={() => void copiar(sala.id)}
+                    >
+                      Copiar ID
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+                      </svg>
+                    </button>
 
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 font-bold text-enlace no-underline transition-colors hover:bg-principal-suave"
-                    aria-label={`Copiar enlace de ${sala.nombre}`}
-                    onClick={() => void copiarEnlace(sala.id)}
-                  >
-                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-                    </svg>
-                    Copiar enlace
-                  </button>
+                    {/* Solo el ícono; el nombre sale al acercar el mouse (title) y lo lee el lector de pantalla (aria-label). */}
+                    <button
+                      type="button"
+                      className="inline-flex size-11 items-center justify-center rounded-xl text-enlace transition-colors hover:bg-principal-suave"
+                      aria-label={`Copiar enlace de ${sala.nombre}`}
+                      title="Copiar enlace"
+                      onClick={() => void copiarEnlace(sala.id)}
+                    >
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               </li>
             );
