@@ -254,14 +254,15 @@ export function ListaPersonas({
         ))}
       </ul>
 
-      {pie}
-
       {texto && visibles.length === 0 && (
         <p role="status" className="px-2 text-sm text-suave">
           Nadie coincide con «{busqueda.trim()}».
         </p>
       )}
       </div>
+
+      {/* Fijo al final del panel, debajo de la lista. */}
+      {pie && <div className="shrink-0 pt-2">{pie}</div>}
     </div>
   );
 }

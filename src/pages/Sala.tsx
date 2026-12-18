@@ -982,7 +982,7 @@ export function Sala() {
                         }
                         pie={
                           mostrarInvitacion && (
-                            <div role="status" className="mx-1 mt-2 space-y-2 rounded-xl bg-sala-campo p-3 text-sm">
+                            <div role="status" className="space-y-2 rounded-xl bg-sala-campo p-3 text-sm">
                               <p>Aún no hay nadie más. Toca el ID para copiarlo y compártelo para invitar.</p>
                               <div className="flex items-center gap-2">
                                 <button
