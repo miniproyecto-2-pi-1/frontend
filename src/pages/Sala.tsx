@@ -736,8 +736,8 @@ export function Sala() {
     // En computador la sala ocupa justo la pantalla. En celular se desplaza (Figma M07): video de alto fijo, panel con alto
     // suficiente para leer y la barra de controles pegada abajo (o a la derecha, si está en horizontal).
     <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none max-lg:overflow-y-auto lg:overflow-hidden acostado:pr-[3.75rem]">
-      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
-        <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
+      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-sala-tarjeta px-3 py-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 mx-3 mt-3 sm:px-4">
+        <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-campo text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
         </Link>
 
@@ -775,7 +775,7 @@ export function Sala() {
 
             <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.entrada !== null} />
 
-            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-2xl bg-sala-tarjeta p-1 text-xs font-semibold shadow-sm">
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-2xl bg-sala-campo p-1 text-xs font-semibold shadow-sm">
               <button
                 type="button"
                 className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
@@ -797,7 +797,7 @@ export function Sala() {
         )}
 
         <div className="ml-auto flex items-center gap-3">
-          <ThemeToggle className="inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave" />
+          <ThemeToggle className="inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-sala-campo text-texto shadow-sm hover:bg-principal-suave" />
         </div>
       </header>
 
