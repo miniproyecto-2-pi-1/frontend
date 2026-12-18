@@ -692,11 +692,15 @@ export function MisSalas() {
           sala={accion.sala}
           iniciadorRef={iniciadorRef}
           alCerrar={() => setAccion(null)}
-          alEliminada={() => {
+          alEliminada={(alcance) => {
             setSalas((actuales) =>
               actuales.filter((s) => s.id !== accion.sala.id)
             );
-            setAviso(`Sala «${accion.sala.nombre}» eliminada`);
+            setAviso(
+              alcance === "mi"
+                ? `Sala «${accion.sala.nombre}» oculta de tu lista. Su chat se conserva.`
+                : `Sala «${accion.sala.nombre}» eliminada`
+            );
             setAccion(null);
           }}
         />

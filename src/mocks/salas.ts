@@ -18,6 +18,7 @@ interface SalaGuardada {
   nombre: string;
   creadaEn: string;
   ownerUid: string;
+  oculta?: boolean; // el anfitrión la quitó de su lista (alcance «mi»)
 }
 
 const CLAVE_SALAS = "mockSalas";
@@ -149,7 +150,7 @@ export function responderSalas(
 
   if (!idCrudo) {
     if (metodo === "GET") {
-      const propias = salas.filter((s) => s.ownerUid === uidActual()).sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
+      const propias = salas.filter((s) => s.ownerUid === uidActual() && !s.oculta).sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
       return responder(200, propias.map(paraElFrontend));
     }
     if (metodo === "POST") {
@@ -195,6 +196,13 @@ export function responderSalas(
     return responder(200, paraElFrontend(actualizada));
   }
   if (metodo === "DELETE") {
+    const alcance = consulta.get("alcance") ?? "todos";
+    if (alcance !== "todos" && alcance !== "mi") return error(400, "VALIDATION", "Revisa los campos marcados.", { alcance: "El alcance debe ser «todos» o «mi»." });
+    if (alcance === "mi") {
+      // Se oculta de la lista del anfitrión; la sala y su chat siguen (se puede entrar con el ID o el enlace).
+      guardar(CLAVE_SALAS, salas.map((s) => (s.id === id ? { ...s, oculta: true } : s)));
+      return responder(204, null);
+    }
     guardar(CLAVE_SALAS, salas.filter((s) => s.id !== id));
     const todos = leerMensajes();
     delete todos[id];

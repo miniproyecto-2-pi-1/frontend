@@ -1053,7 +1053,12 @@ export function Sala() {
               sala={sala}
               iniciadorRef={iniciadorRef}
               alCerrar={() => setEliminando(false)}
-              alEliminada={() => navegar("/salas", { replace: true, state: { aviso: `Sala «${sala.nombre}» eliminada` } })}
+              alEliminada={(alcance) =>
+                navegar("/salas", {
+                  replace: true,
+                  state: { aviso: alcance === "mi" ? `Sala «${sala.nombre}» oculta de tu lista. Su chat se conserva.` : `Sala «${sala.nombre}» eliminada` },
+                })
+              }
             />
           )}
 
