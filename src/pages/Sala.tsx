@@ -680,7 +680,7 @@ export function Sala() {
         </MenuMas>
       </Etiquetado>
       {/* En celular no cabe: está en «Más opciones». */}
-      <Etiquetado texto={silenciado ? "Activar" : "Silenciar"} className="max-sm:hidden acostado:hidden">
+      <Etiquetado texto={silenciado ? "Silenciado" : "Con sonido"} className="max-sm:hidden acostado:hidden">
       <button
         type="button"
         onClick={alternarSilencio}
