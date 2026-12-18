@@ -8,12 +8,12 @@ import type { Mensaje, ParVideo, Persona } from "./tipos";
 //
 // Lo que el navegador ENVÍA (cada evento recibe un acuse { ok, error? }):
 //   «unirse»  { roomId }          → entrar a la sala; la sala debe existir.
-//   «mensaje» { roomId, texto }   → escribir en el chat de la sala.
+//   «mensaje» { roomId, texto, respondeA? } → escribir en el chat de la sala (respondeA = ID del mensaje al que responde).
 //   «salir»   { roomId }          → salir de la sala (la conexión sigue abierta).
 //
 // Lo que el servidor ENVÍA a quienes están en la sala:
 //   «presencia»        { roomId, personas }   → quién está conectado ahora.
-//   «mensaje»          { id, uid, username, texto, creadoEn }
+//   «mensaje»          { id, uid, username, texto, creadoEn, respondeA? }
 //   «sala-eliminada»   { roomId }             → la sala fue eliminada o ya no existe al reingresar.
 //   «sala-actualizada» { roomId, nombre }     → cambió el nombre guardado en Firestore.
 //
@@ -94,8 +94,9 @@ export interface EstadoPantallaRemoto {
 export interface ClienteSala {
   // Entra a la sala, o dice por qué todavía no. Si falla, rechaza con un Error cuyo mensaje se puede mostrar tal cual.
   unirse: (roomId: string) => Promise<EntradaSala>;
-  // Envía un mensaje. Rechaza con un Error cuyo mensaje se puede mostrar tal cual.
-  enviar: (roomId: string, texto: string) => Promise<void>;
+  // Envía un mensaje (con «respondeA» = ID del mensaje al que responde, si es una respuesta). Rechaza con un Error cuyo mensaje
+  // se puede mostrar tal cual.
+  enviar: (roomId: string, texto: string, respondeA?: string) => Promise<void>;
   salir: (roomId: string) => void;
   // Cada alXxx devuelve la función que quita el oyente.
   alMensaje: (oyente: (mensaje: Mensaje) => void) => () => void;
@@ -352,8 +353,8 @@ function crearClienteReal(): ClienteSala {
       await esperarConexion(socket, ESPERA_CONEXION_MS, ERROR_SIN_CONEXION);
       return intentarUnirse(roomId);
     },
-    enviar: async (roomId, texto) => {
-      await emitir(socket, "mensaje", { roomId, texto });
+    enviar: async (roomId, texto, respondeA) => {
+      await emitir(socket, "mensaje", { roomId, texto, ...(respondeA ? { respondeA } : {}) });
     },
     salir(roomId) {
       unidas.delete(roomId);

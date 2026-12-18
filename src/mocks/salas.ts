@@ -109,6 +109,10 @@ export function soyAnfitrion(id: string): boolean {
   return leerSalas().some((s) => s.id === normalizarId(id) && s.ownerUid === uidActual());
 }
 
+export function buscarMensaje(roomId: string, id: string): Mensaje | undefined {
+  return (leerMensajes()[roomId] ?? []).find((m) => m.id === id);
+}
+
 export function guardarMensaje(roomId: string, mensaje: Mensaje): void {
   const todos = leerMensajes();
   todos[roomId] = [...(todos[roomId] ?? []), mensaje];

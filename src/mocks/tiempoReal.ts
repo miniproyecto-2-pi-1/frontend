@@ -1,7 +1,7 @@
 import type { ClienteSala, EntradaSala, EstadoConexion, EstadoMediosRemoto, EstadoModeracion, EstadoPantallaRemoto, OrdenAnfitrion, Reaccion, SenalRecibida } from "../tiempoReal";
 import { MAXIMO_MENSAJE, type Mensaje, type ParVideo, type Persona } from "../tipos";
 import { crearParticipanteVideo, type ParticipanteVideo } from "./participanteVideo";
-import { existeSala, guardarMensaje, soyAnfitrion } from "./salas";
+import { buscarMensaje, existeSala, guardarMensaje, soyAnfitrion } from "./salas";
 import { usuarioMock } from "./usuario";
 
 // Servidor de tiempo real SIMULADO en el navegador (VITE_USE_MOCKS=true). Hace lo mismo que backend-realtime:
@@ -121,8 +121,16 @@ export function crearClienteMock(): ClienteSala {
 
   setTimeout(() => cambiarEstado("conectado"), 300);
 
-  const recibir = (texto: string, persona: Persona) => {
-    const mensaje: Mensaje = { id: nuevoId(), uid: persona.uid, username: persona.username, texto, creadoEn: new Date().toISOString() };
+  const recibir = (texto: string, persona: Persona, respondeA?: string) => {
+    const original = respondeA && sala ? buscarMensaje(sala, respondeA) : undefined;
+    const mensaje: Mensaje = {
+      id: nuevoId(),
+      uid: persona.uid,
+      username: persona.username,
+      texto,
+      creadoEn: new Date().toISOString(),
+      ...(original ? { respondeA: { id: original.id, uid: original.uid, username: original.username, texto: original.texto.slice(0, 120) } } : {}),
+    };
     if (sala) guardarMensaje(sala, mensaje);
     mensajes.forEach((oyente) => oyente(mensaje));
   };
@@ -210,14 +218,15 @@ export function crearClienteMock(): ClienteSala {
       cambiarModeracion({});
       return "dentro";
     },
-    async enviar(roomId, texto) {
+    async enviar(roomId, texto, respondeA) {
       await esperar(150);
       const limpio = texto.trim();
       if (!sala || roomId.trim().toUpperCase() !== sala) throw new Error("Primero únete a la sala.");
       if (ultimoEstado !== "conectado") throw new Error("No hay conexión con la sala. Revisa tu internet e inténtalo de nuevo.");
       if (!limpio) throw new Error("Escribe un mensaje.");
       if (limpio.length > MAXIMO_MENSAJE) throw new Error(`El mensaje es muy largo (máximo ${MAXIMO_MENSAJE} caracteres).`);
-      recibir(limpio, YO);
+      if (respondeA && !buscarMensaje(sala, respondeA)) throw new Error("Ese mensaje ya no existe.");
+      recibir(limpio, YO, respondeA);
     },
     salir() {
       sala = "";

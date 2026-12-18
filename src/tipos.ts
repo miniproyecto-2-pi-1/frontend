@@ -50,12 +50,21 @@ export interface Persona {
 }
 
 // Mensaje del chat (evento «mensaje» y respuesta de GET /api/v1/rooms/:id/messages).
+// Lo que se guarda de un mensaje al responderle: quién lo escribió y el inicio de su texto.
+export interface CitaMensaje {
+  id: string;
+  uid: string;
+  username: string;
+  texto: string;
+}
+
 export interface Mensaje {
   id: string;
   uid: string;
   username: string;
   texto: string;
   creadoEn: string; // fecha ISO
+  respondeA?: CitaMensaje; // solo si responde a otro mensaje
 }
 
 export const MAXIMO_MENSAJE = 1000;
