@@ -61,7 +61,7 @@ test.describe.serial("Participar y moderar", () => {
   });
 
   test("2. una reacción se ve en la casilla de quien la envía y se anuncia", async () => {
-    await b.pagina.getByRole("button", { name: "Más opciones" }).click();
+    await b.pagina.getByRole("button", { name: "Reacciones" }).click();
     await b.pagina.getByRole("button", { name: "Reaccionar: aplausos" }).click();
     for (const p of [a, c]) {
       await expect(casilla(p, b)).toContainText("👏");

@@ -48,6 +48,19 @@ function enfocarControl(control: "microfono" | "pantalla" = "microfono") {
   botones.find((boton) => boton.offsetParent !== null)?.focus();
 }
 
+// Cada control de la barra lleva su nombre escrito debajo (tablet y computador): un ícono solo no dice qué hace. Es
+// decorativo (aria-hidden) porque el botón ya tiene su nombre accesible. En celular no cabe: ahí quedan solo los íconos.
+function Etiquetado({ texto, className = "", children }: { texto: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`flex flex-col items-center gap-1 ${className}`}>
+      {children}
+      <span aria-hidden="true" className="hidden text-[11px] font-semibold leading-none text-suave md:block acostado:hidden">
+        {texto}
+      </span>
+    </div>
+  );
+}
+
 const CLASE_ACCION = "min-h-9 rounded-lg bg-sala-tarjeta px-3 text-left text-sm font-bold text-enlace ring-1 ring-borde hover:bg-principal-suave";
 
 export function Sala() {
@@ -508,6 +521,7 @@ export function Sala() {
       aria-label="Controles de la sala"
       className="flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-[22px] bg-sala-tarjeta px-2 py-2 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10 sm:gap-2.5 sm:px-3.5 sm:py-2.5 acostado:flex-col acostado:gap-1 acostado:p-1.5"
     >
+      <Etiquetado texto="Micrófono">
       <button
         type="button"
         data-control="microfono"
@@ -526,6 +540,8 @@ export function Sala() {
           ),
         )}
       </button>
+      </Etiquetado>
+      <Etiquetado texto="Cámara">
       <button
         type="button"
         onClick={() => void pulsarCamara()}
@@ -543,6 +559,8 @@ export function Sala() {
           ),
         )}
       </button>
+      </Etiquetado>
+      <Etiquetado texto="Compartir">
       <BotonPantalla
         compartiendo={comparto}
         motivo={motivoSinPantalla}
@@ -551,6 +569,8 @@ export function Sala() {
       >
         {icono(<path d={comparto ? "M3 5h18v11H3ZM8 20h8M12 16v4M9.5 8l5 5M14.5 8l-5 5" : "M3 5h18v11H3ZM8 20h8M12 16v4M12 13V8M9.5 10.5 12 8l2.5 2.5"} />)}
       </BotonPantalla>
+      </Etiquetado>
+      <Etiquetado texto="Mano">
       <button
         type="button"
         onClick={alternarMano}
@@ -562,6 +582,32 @@ export function Sala() {
       >
         {icono(<path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11M15 10V4.5a1.5 1.5 0 0 0-3 0V10M12 10V5.5a1.5 1.5 0 0 0-3 0V13l-2.2-2.2a1.6 1.6 0 0 0-2.3 2.2l4.3 5.6A6 6 0 0 0 18 15v-4" />)}
       </button>
+      </Etiquetado>
+      <Etiquetado texto="Reacciones">
+        {/* No cierra el menú: se puede reaccionar varias veces seguidas. */}
+        <MenuMas
+          className={claseBoton}
+          nombre="Reacciones"
+          icono={icono(<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01" />)}
+          opciones={[]}
+        >
+          <div role="group" aria-label="Reacciones" className="flex justify-between">
+            {REACCIONES.map(({ emoji, nombre }) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`Reaccionar: ${nombre}`}
+                title={nombre}
+                onClick={() => void participacion.enviar("reaccion", { emoji })}
+                className="grid size-10 place-items-center rounded-xl text-2xl hover:bg-sala-campo"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </MenuMas>
+      </Etiquetado>
+      <Etiquetado texto="Más">
       <MenuMas
         className={claseBoton}
         alerta={silenciado}
@@ -591,24 +637,11 @@ export function Sala() {
           },
         ]}
       >
-        {/* No cierra el menú: se puede reaccionar varias veces seguidas. */}
-        <div role="group" aria-label="Reacciones" className="mb-1 flex justify-between border-b border-borde pb-1.5">
-          {REACCIONES.map(({ emoji, nombre }) => (
-            <button
-              key={emoji}
-              type="button"
-              aria-label={`Reaccionar: ${nombre}`}
-              title={nombre}
-              onClick={() => void participacion.enviar("reaccion", { emoji })}
-              className="grid size-10 place-items-center rounded-xl text-2xl hover:bg-sala-campo"
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
       </MenuMas>
+      </Etiquetado>
       <span aria-hidden="true" className="h-7 w-px bg-borde acostado:hidden" />
       {/* En celular no cabe: está en «Más opciones». */}
+      <Etiquetado texto="Silenciar" className="max-sm:hidden acostado:hidden">
       <button
         type="button"
         onClick={alternarSilencio}
@@ -619,9 +652,13 @@ export function Sala() {
         {icono(<path d={silenciado ? RUTA_SIN_SONIDO : RUTA_SONIDO} />)}
       </button>
 
+      </Etiquetado>
+
+      <Etiquetado texto="Salir">
       <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16 acostado:w-10`}>
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
+      </Etiquetado>
     </div>
   );
 
@@ -740,7 +777,7 @@ export function Sala() {
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
               <div className="relative flex min-w-0 flex-none lg:min-h-0 lg:flex-1">
                 <div
-                  className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20 ${
+                  className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-24 ${
                     // sitio para las flechas de página; con alguien en grande hay menos personas por página
                     personas.length > (hayDestacada ? 4 : 6) ? "max-lg:pb-[5.75rem]" : ""
                   }`}
