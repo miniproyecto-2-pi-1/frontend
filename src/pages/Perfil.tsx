@@ -283,7 +283,7 @@ export function Perfil() {
   if (!usuario || !datos) {
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1 className="mb-3 text-3xl font-bold">Mi perfil</h1>
+        <h1 className="mb-3 text-2xl font-bold">Mi perfil</h1>
         <p className="text-suave">Revisa y actualiza tus datos.</p>
 
         <div
@@ -306,7 +306,7 @@ export function Perfil() {
       <Link to="/salas" className="mb-3 inline-flex min-h-11 items-center gap-1.5 font-bold text-enlace">
         <span aria-hidden="true">←</span> Mis salas
       </Link>
-      <h1 className="text-3xl font-bold">Mi perfil</h1>
+      <h1 className="text-2xl font-bold">Mi perfil</h1>
       <p className="mb-5 text-suave">
         {editando ? "Cambia lo que necesites y guarda." : "Estos son tus datos."}
       </p>
@@ -334,7 +334,7 @@ export function Perfil() {
         <section aria-label="Tus datos" className="tarjeta space-y-4 p-4 sm:p-6">
           <div className="flex items-center gap-4">
             <Avatar nombre={`${datos.nombres} ${datos.apellidos}`} color={datos.avatar} tam={56} />
-            <p className="min-w-0 break-words text-xl font-bold">{datos.nombres} {datos.apellidos}</p>
+            <p className="min-w-0 break-words text-lg font-bold">{datos.nombres} {datos.apellidos}</p>
           </div>
 
           <dl className="grid gap-3 sm:grid-cols-2">

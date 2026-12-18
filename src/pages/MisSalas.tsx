@@ -504,7 +504,7 @@ export function MisSalas() {
         >
           <h2
             id="sin-salas"
-            className="mb-2 text-xl font-bold"
+            className="mb-2 text-lg font-bold"
           >
             Aún no tienes salas
           </h2>
@@ -516,7 +516,7 @@ export function MisSalas() {
         </section>
       ) : (
         <>
-        <h2 className="mb-4 mt-2 text-xl font-bold">
+        <h2 className="mb-4 mt-2 text-lg font-bold">
           Tus salas
         </h2>
 

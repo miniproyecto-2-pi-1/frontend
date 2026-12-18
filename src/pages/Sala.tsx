@@ -743,7 +743,7 @@ export function Sala() {
         {sala ? (
           <>
             <div className="flex min-w-0 items-center gap-1">
-              <h1 className="max-w-[45vw] truncate text-2xl font-bold tracking-tight text-enlace sm:max-w-none">{sala.nombre}</h1>
+              <h1 className="max-w-[45vw] truncate text-xl font-bold tracking-tight text-enlace sm:max-w-none">{sala.nombre}</h1>
 
               {sala.esAdministrador !== false && (
                 <MenuAcciones
@@ -792,7 +792,7 @@ export function Sala() {
             </span>
           </>
         ) : (
-          <h1 className="text-2xl font-bold">Sala</h1>
+          <h1 className="text-xl font-bold">Sala</h1>
         )}
 
         <div className="ml-auto flex items-center gap-3">
