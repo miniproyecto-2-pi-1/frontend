@@ -4,6 +4,7 @@ import { ApiError, apiFetch } from "../api";
 import { EstadoConexionSala } from "../components/EstadoConexionSala";
 import { MenuAcciones } from "../components/MenuAcciones";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { EsperaServidor } from "../components/EsperaServidor";
 import { AvisoSalaEliminada } from "../components/sala/AvisoSalaEliminada";
 import { AvisoFijo, AvisosSala } from "../components/sala/AvisosSala";
 import { BotonPantalla } from "../components/sala/BotonPantalla";
@@ -773,6 +774,7 @@ export function Sala() {
         centro(
           <p role="status" className="tarjeta w-full max-w-md">
             Conectando… Cargando tu sala…
+            <EsperaServidor activo={cargando} className="mt-2" />
           </p>,
         )
       ) : error ? (

@@ -9,6 +9,7 @@ import { ModalAccesible } from "../components/ModalAccesible";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { useTitulo } from "../hooks/useTitulo";
+import { EsperaServidor } from "../components/EsperaServidor";
 import { formatearCodigoSala, tieneEspaciosSobrantes, validarCodigoSala } from "../validacionSala";
 
 export type SalaPropia = {
@@ -430,6 +431,8 @@ export function MisSalas() {
         </form>
       </div>
 
+      <EsperaServidor activo={uniendo} className="-mt-3 mb-4" />
+
       <div role="status" aria-live="polite">
         {aviso && (
           <p
@@ -451,6 +454,7 @@ export function MisSalas() {
           <p className="mb-4 font-semibold text-suave">
             ◌ Conectando… Cargando tus salas…
           </p>
+          <EsperaServidor activo={cargando} className="-mt-2 mb-4" />
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((n) => (
@@ -635,6 +639,8 @@ export function MisSalas() {
                 {errorCrear}
               </p>
             )}
+
+            <EsperaServidor activo={creando} className="mt-3" />
 
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
