@@ -541,8 +541,9 @@ export function Sala() {
       )}
       {mostrarPermisos && (
         <AvisoFijo
-          color="error"
+          color="neutro"
           icono="error"
+          iconoClase="text-error"
           anunciar
           accion={
             <button type="button" onClick={activarMedios} className="min-h-9 w-full rounded-xl bg-principal px-3 font-bold text-white hover:bg-enlace dark:hover:text-fondo">
