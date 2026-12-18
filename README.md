@@ -55,18 +55,28 @@ estados anunciados con `role="status"` y `role="alert"`, y navegación completa 
 
 ## Variables de entorno
 
-Ver `.env.example`. No hay ninguna clave: solo la dirección de la API.
+Ver `.env.example`. No hay ninguna clave secreta: solo direcciones y la configuración pública de Firebase Authentication.
+Vite las incrusta al compilar, así que en Vercel se definen en *Settings → Environment Variables* y en Docker se pasan
+como `--build-arg`.
 
 | Variable | Obligatoria | Descripción |
 | --- | --- | --- |
 | `VITE_API_URL` | No (local) / Sí (producción) | URL de la API, sin barra al final. Por defecto `http://localhost:3000` |
+| `VITE_REALTIME_URL` | No (local) / Sí (producción) | URL de `backend-realtime` (chat y videollamada), sin barra al final. Local: `http://localhost:3001` |
+| `VITE_FIREBASE_API_KEY` | Sí | `apiKey` de la app web, en la consola de Firebase |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Sí | `authDomain` de la app web |
+| `VITE_FIREBASE_PROJECT_ID` | Sí | `projectId` de la app web |
+| `VITE_FIREBASE_APP_ID` | Sí | `appId` de la app web |
+| `VITE_USE_MOCKS` / `VITE_MOCK_SESION` | No | Solo desarrollo, para probar sin servidores. Déjalas en `false` en producción |
+
+Sin las cuatro de Firebase la página abre, pero no se puede iniciar sesión.
 
 ## Cómo ejecutarlo
 
 ### Sin Docker (desarrollo)
 
 ```bash
-cp .env.example .env.local   # y ajustar VITE_API_URL
+cp .env.example .env.local   # y llenar las variables (ver la tabla de arriba)
 npm ci
 npm run dev                  # http://localhost:5173
 ```
@@ -76,9 +86,19 @@ El puerto 5173 es el que la API permite por CORS (`CORS_ORIGINS`).
 ### Con Docker
 
 ```bash
-docker build --build-arg VITE_API_URL=http://localhost:3000 -t frontend .
+docker build \
+  --build-arg VITE_API_URL=http://localhost:3000 \
+  --build-arg VITE_REALTIME_URL=http://localhost:3001 \
+  --build-arg VITE_FIREBASE_API_KEY=... \
+  --build-arg VITE_FIREBASE_AUTH_DOMAIN=... \
+  --build-arg VITE_FIREBASE_PROJECT_ID=... \
+  --build-arg VITE_FIREBASE_APP_ID=... \
+  -t frontend .
 docker run -p 5173:80 frontend
 ```
+
+Los `...` son los valores de la consola de Firebase (los mismos de `.env.example`). En PowerShell escribe todo en una
+sola línea, sin las barras `\`.
 
 ### Todo el sistema (frontend + API) con docker-compose
 
