@@ -40,6 +40,7 @@ export interface SalaDatos {
   creadaEn?: string;
   esAdministrador?: boolean;
   anfitrionUid: string;
+  mensajeFijado?: MensajeFijado;
 }
 
 // Persona conectada a una sala (evento «presencia» del servidor de tiempo real).
@@ -50,12 +51,26 @@ export interface Persona {
 }
 
 // Mensaje del chat (evento «mensaje» y respuesta de GET /api/v1/rooms/:id/messages).
+// Lo que se guarda de un mensaje al responderle: quién lo escribió y el inicio de su texto.
+export interface CitaMensaje {
+  id: string;
+  uid: string;
+  username: string;
+  texto: string;
+}
+
+// Mensaje que el anfitrión fijó arriba del chat.
+export interface MensajeFijado extends CitaMensaje {
+  creadoEn: string;
+}
+
 export interface Mensaje {
   id: string;
   uid: string;
   username: string;
   texto: string;
   creadoEn: string; // fecha ISO
+  respondeA?: CitaMensaje; // solo si responde a otro mensaje
 }
 
 export const MAXIMO_MENSAJE = 1000;

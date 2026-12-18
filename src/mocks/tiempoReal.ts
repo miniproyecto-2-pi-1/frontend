@@ -1,7 +1,8 @@
+import type { MensajeFijado } from "../tipos";
 import type { ClienteSala, EntradaSala, EstadoConexion, EstadoMediosRemoto, EstadoModeracion, EstadoPantallaRemoto, OrdenAnfitrion, Reaccion, SenalRecibida } from "../tiempoReal";
 import { MAXIMO_MENSAJE, type Mensaje, type ParVideo, type Persona } from "../tipos";
 import { crearParticipanteVideo, type ParticipanteVideo } from "./participanteVideo";
-import { existeSala, guardarMensaje, soyAnfitrion } from "./salas";
+import { buscarMensaje, existeSala, guardarMensaje, soyAnfitrion } from "./salas";
 import { usuarioMock } from "./usuario";
 
 // Servidor de tiempo real SIMULADO en el navegador (VITE_USE_MOCKS=true). Hace lo mismo que backend-realtime:
@@ -19,7 +20,7 @@ import { usuarioMock } from "./usuario";
 //   salonMock.mano("Ana") / salonMock.mano("Ana", false) → Ana levanta o baja la mano.
 //   salonMock.reacciona("Ana", "👏")    → Ana reacciona.
 //   salonMock.espera("Luis")            → Luis pide entrar (solo se ve si eres el anfitrión).
-//   salonMock.orden("silenciado")       → el anfitrión apagó tu micrófono («pantalla-detenida»: detuvo tu pantalla).
+//   salonMock.orden("silenciado")       → el anfitrión apagó tu micrófono («pantalla-detenida»: detuvo tu pantalla; «camara-apagada»: apagó tu cámara).
 //   salonMock.entrada("expulsado")      → te sacaron. También «espera», «rechazada» y «dentro».
 // Para llegar a una sala con sala de espera: localStorage.setItem("mockEntrada", "espera") (y removeItem para quitarlo).
 //
@@ -117,12 +118,22 @@ export function crearClienteMock(): ClienteSala {
   };
   const avisarPresencia = () => presencia.forEach((oyente) => oyente([YO, ...otras]));
   const persona = (username: string): Persona => CONOCIDAS.find((p) => p.username === username) ?? { uid: `mock-${username}`, username, avatar: 4 };
+  let fijado: MensajeFijado | null = null;
+  const fijadoOyentes = new Set<(m: MensajeFijado | null) => void>();
   const nuevoId = () => `mock-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   setTimeout(() => cambiarEstado("conectado"), 300);
 
-  const recibir = (texto: string, persona: Persona) => {
-    const mensaje: Mensaje = { id: nuevoId(), uid: persona.uid, username: persona.username, texto, creadoEn: new Date().toISOString() };
+  const recibir = (texto: string, persona: Persona, respondeA?: string) => {
+    const original = respondeA && sala ? buscarMensaje(sala, respondeA) : undefined;
+    const mensaje: Mensaje = {
+      id: nuevoId(),
+      uid: persona.uid,
+      username: persona.username,
+      texto,
+      creadoEn: new Date().toISOString(),
+      ...(original ? { respondeA: { id: original.id, uid: original.uid, username: original.username, texto: original.texto.slice(0, 120) } } : {}),
+    };
     if (sala) guardarMensaje(sala, mensaje);
     mensajes.forEach((oyente) => oyente(mensaje));
   };
@@ -210,14 +221,15 @@ export function crearClienteMock(): ClienteSala {
       cambiarModeracion({});
       return "dentro";
     },
-    async enviar(roomId, texto) {
+    async enviar(roomId, texto, respondeA) {
       await esperar(150);
       const limpio = texto.trim();
       if (!sala || roomId.trim().toUpperCase() !== sala) throw new Error("Primero únete a la sala.");
       if (ultimoEstado !== "conectado") throw new Error("No hay conexión con la sala. Revisa tu internet e inténtalo de nuevo.");
       if (!limpio) throw new Error("Escribe un mensaje.");
       if (limpio.length > MAXIMO_MENSAJE) throw new Error(`El mensaje es muy largo (máximo ${MAXIMO_MENSAJE} caracteres).`);
-      recibir(limpio, YO);
+      if (respondeA && !buscarMensaje(sala, respondeA)) throw new Error("Ese mensaje ya no existe.");
+      recibir(limpio, YO, respondeA);
     },
     salir() {
       sala = "";
@@ -234,6 +246,11 @@ export function crearClienteMock(): ClienteSala {
       eliminada.add(oyente);
       return () => void eliminada.delete(oyente);
     },
+    alMensajeFijado(oyente) {
+      fijadoOyentes.add(oyente);
+      oyente(fijado);
+      return () => void fijadoOyentes.delete(oyente);
+    },
     alSalaActualizada(oyente) {
       actualizada.add(oyente);
       return () => void actualizada.delete(oyente);
@@ -246,10 +263,16 @@ export function crearClienteMock(): ClienteSala {
     alReunida: () => () => undefined, // el simulador no se cae
     async enviarAccion(_roomId, evento, datos) {
       await esperar(100);
-      const { uid = "", levantada, emoji = "", activa, aceptar } = (datos ?? {}) as { uid?: string; levantada?: boolean; emoji?: string; activa?: boolean; aceptar?: boolean };
+      const { uid = "", levantada, emoji = "", activa, aceptar, mensajeId } = (datos ?? {}) as { uid?: string; levantada?: boolean; emoji?: string; activa?: boolean; aceptar?: boolean; mensajeId?: string };
       if (evento === "mano:estado") return cambiarMano(YO.uid, levantada === true);
       if (evento === "reaccion") return reacciones.forEach((oyente) => oyente({ uid: YO.uid, username: YO.username, emoji }));
       if (!soyAnfitrion(sala)) throw new Error("Solo el anfitrión puede hacer esto.");
+      if (evento === "anfitrion:fijar-mensaje") {
+        const original = mensajeId ? buscarMensaje(sala, mensajeId) : undefined;
+        if (mensajeId && !original) throw new Error("Ese mensaje ya no existe.");
+        fijado = original ? { id: original.id, uid: original.uid, username: original.username, texto: original.texto.slice(0, 120), creadoEn: original.creadoEn } : null;
+        return fijadoOyentes.forEach((oyente) => oyente(fijado));
+      }
       const otra = [...otras, ...moderacion.esperando].find((p) => p.uid === uid);
       if (evento === "anfitrion:sala-espera") return cambiarModeracion({ salaEspera: activa === true });
       if (evento === "anfitrion:readmitir") return cambiarModeracion({ expulsados: moderacion.expulsados.filter((p) => p.uid !== uid) });

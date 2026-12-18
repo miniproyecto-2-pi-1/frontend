@@ -144,6 +144,9 @@ test.describe.serial("Avisos, presentación y celular", () => {
     await c.pagina.getByRole("button", { name: "Más opciones" }).click();
     await expect(c.pagina.getByRole("button", { name: "Silenciar a los demás" })).toBeInViewport({ ratio: 1 });
     await expect(c.pagina.getByRole("button", { name: "Atajos de teclado" })).toBeInViewport({ ratio: 1 });
+    await c.pagina.keyboard.press("Escape");
+    // Las reacciones tienen su propio botón; su panel también se ve completo.
+    await c.pagina.getByRole("button", { name: "Reacciones" }).click();
     await expect(c.pagina.getByRole("group", { name: "Reacciones" })).toBeInViewport({ ratio: 1 });
     await c.pagina.keyboard.press("Escape");
 

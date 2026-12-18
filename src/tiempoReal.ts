@@ -2,26 +2,27 @@ import { io, type Socket } from "socket.io-client";
 import { REALTIME_URL } from "./config";
 import { esperarConexion } from "./esperarConexion";
 import { auth } from "./firebase";
-import type { Mensaje, ParVideo, Persona } from "./tipos";
+import type { Mensaje, MensajeFijado, ParVideo, Persona } from "./tipos";
 
 // Cliente del servidor de tiempo real (backend-realtime, Socket.IO).
 //
 // Lo que el navegador ENVÍA (cada evento recibe un acuse { ok, error? }):
 //   «unirse»  { roomId }          → entrar a la sala; la sala debe existir.
-//   «mensaje» { roomId, texto }   → escribir en el chat de la sala.
+//   «mensaje» { roomId, texto, respondeA? } → escribir en el chat de la sala (respondeA = ID del mensaje al que responde).
 //   «salir»   { roomId }          → salir de la sala (la conexión sigue abierta).
 //
 // Lo que el servidor ENVÍA a quienes están en la sala:
 //   «presencia»        { roomId, personas }   → quién está conectado ahora.
-//   «mensaje»          { id, uid, username, texto, creadoEn }
+//   «mensaje»          { id, uid, username, texto, creadoEn, respondeA? }
 //   «sala-eliminada»   { roomId }             → la sala fue eliminada o ya no existe al reingresar.
 //   «sala-actualizada» { roomId, nombre }     → cambió el nombre guardado en Firestore.
+//   «mensaje-fijado»   { roomId, mensaje }    → el anfitrión fijó un mensaje (o lo quitó: mensaje = null). También al entrar.
 //
 // Participar y moderar. Contrato: README de backend-realtime. «unirse» puede responder { ok: false, codigo } si hay
 // sala de espera (EN_ESPERA) o si el anfitrión sacó a la persona (EXPULSADO).
 //   ENVÍA  «mano:estado», «reaccion» y, solo el anfitrión, «anfitrion:*» (ver EventoSala).
 //   RECIBE «manos», «reaccion», «moderacion:estado» (solo el anfitrión), «espera:resuelta», «expulsado»,
-//          «anfitrion:silenciado» y «anfitrion:pantalla-detenida».
+//          «anfitrion:silenciado», «anfitrion:pantalla-detenida» y «anfitrion:camara-apagada».
 //
 // Videollamada (TS-03). Contrato: backend-realtime/docs/senalizacion-webrtc.md. El navegador ENVÍA, con acuse:
 //   «webrtc:entrar» { roomId, camara, microfono } → { ok, iceServers, pares } (pares = los que ya estaban).
@@ -43,7 +44,9 @@ export type EventoSala =
   | "mano:estado" // { levantada }
   | "reaccion" // { emoji }
   | "anfitrion:silenciar" // { uid }
+  | "anfitrion:fijar-mensaje" // { mensajeId? } (sin mensajeId se quita el fijado)
   | "anfitrion:detener-pantalla" // { uid }
+  | "anfitrion:apagar-camara" // { uid }
   | "anfitrion:bajar-mano" // { uid }
   | "anfitrion:expulsar" // { uid }
   | "anfitrion:readmitir" // { uid }
@@ -63,7 +66,7 @@ export interface EstadoModeracion {
 }
 
 // Lo que el anfitrión le hizo a mi micrófono o a mi pantalla.
-export type OrdenAnfitrion = "silenciado" | "pantalla-detenida";
+export type OrdenAnfitrion = "silenciado" | "pantalla-detenida" | "camara-apagada";
 
 // Acuse de «webrtc:entrar».
 export interface EntradaVideollamada {
@@ -93,14 +96,17 @@ export interface EstadoPantallaRemoto {
 export interface ClienteSala {
   // Entra a la sala, o dice por qué todavía no. Si falla, rechaza con un Error cuyo mensaje se puede mostrar tal cual.
   unirse: (roomId: string) => Promise<EntradaSala>;
-  // Envía un mensaje. Rechaza con un Error cuyo mensaje se puede mostrar tal cual.
-  enviar: (roomId: string, texto: string) => Promise<void>;
+  // Envía un mensaje (con «respondeA» = ID del mensaje al que responde, si es una respuesta). Rechaza con un Error cuyo mensaje
+  // se puede mostrar tal cual.
+  enviar: (roomId: string, texto: string, respondeA?: string) => Promise<void>;
   salir: (roomId: string) => void;
   // Cada alXxx devuelve la función que quita el oyente.
   alMensaje: (oyente: (mensaje: Mensaje) => void) => () => void;
   alPresencia: (oyente: (personas: Persona[]) => void) => () => void;
   alSalaEliminada: (oyente: () => void) => () => void;
   alSalaActualizada: (oyente: (nombre: string) => void) => () => void;
+  // El anfitrión fijó, cambió o quitó el mensaje fijado (null = ninguno). También llega al entrar a la sala.
+  alMensajeFijado: (oyente: (mensaje: MensajeFijado | null) => void) => () => void;
   alEstado: (oyente: (estado: EstadoConexion) => void) => () => void;
   // Tras una caída de la conexión, avisa cuando ya se volvió a entrar a la sala (con otro socketId).
   alReunida: (oyente: (roomId: string) => void) => () => void;
@@ -229,6 +235,7 @@ function crearClienteReal(): ClienteSala {
   const reacciones = crearOyentes<Reaccion>();
   const moderacion = crearOyentes<EstadoModeracion>();
   const ordenes = crearOyentes<OrdenAnfitrion>();
+  const fijados = crearOyentes<MensajeFijado | null>();
   const unidas = new Set<string>(); // salas a las que hay que volver a entrar si se cae la conexión
   const esperando = new Set<string>(); // salas en las que espero que me acepten
   let ultimoEstado: EstadoConexion = "conectando";
@@ -288,6 +295,11 @@ function crearClienteReal(): ClienteSala {
   socket.on("mensaje", (mensaje: Mensaje) => mensajes.avisar(mensaje));
   socket.on("presencia", (datos: { personas?: Persona[] }) => presencia.avisar(datos.personas ?? []));
   socket.on("sala-eliminada", () => eliminada.avisar());
+  socket.on("mensaje-fijado", (datos: unknown) => {
+    const m = esObjeto(datos) && esObjeto(datos.mensaje) ? datos.mensaje : null;
+    const valido = m && [m.id, m.uid, m.username, m.texto, m.creadoEn].every((c) => typeof c === "string");
+    fijados.avisar(valido ? (m as unknown as MensajeFijado) : null);
+  });
   socket.on("sala-actualizada", (datos: { nombre?: string }) => {
     if (typeof datos?.nombre === "string") actualizada.avisar(datos.nombre);
   });
@@ -320,6 +332,7 @@ function crearClienteReal(): ClienteSala {
   });
   socket.on("anfitrion:silenciado", () => ordenes.avisar("silenciado"));
   socket.on("anfitrion:pantalla-detenida", () => ordenes.avisar("pantalla-detenida"));
+  socket.on("anfitrion:camara-apagada", () => ordenes.avisar("camara-apagada"));
 
   // Videollamada (TS-03).
   socket.on("webrtc:par-entro", (datos: unknown) => {
@@ -350,8 +363,8 @@ function crearClienteReal(): ClienteSala {
       await esperarConexion(socket, ESPERA_CONEXION_MS, ERROR_SIN_CONEXION);
       return intentarUnirse(roomId);
     },
-    enviar: async (roomId, texto) => {
-      await emitir(socket, "mensaje", { roomId, texto });
+    enviar: async (roomId, texto, respondeA) => {
+      await emitir(socket, "mensaje", { roomId, texto, ...(respondeA ? { respondeA } : {}) });
     },
     salir(roomId) {
       unidas.delete(roomId);
@@ -381,6 +394,7 @@ function crearClienteReal(): ClienteSala {
     alReaccion: reacciones.agregar,
     alModeracion: moderacion.agregar,
     alOrdenAnfitrion: ordenes.agregar,
+    alMensajeFijado: fijados.agregar,
 
     entrarVideollamada: async (roomId, camara, microfono) =>
       leerEntrada(await emitir(socket, "webrtc:entrar", { roomId, camara, microfono })),

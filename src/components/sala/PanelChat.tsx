@@ -4,7 +4,7 @@ import { buscarCoincidencias } from "../../utils/busqueda";
 import { Resaltado } from "./Resaltado";
 import type { ClienteSala, EstadoConexion } from "../../tiempoReal";
 import type { HistorialSala } from "../../hooks/useHistorialSala";
-import { MAXIMO_MENSAJE, type Mensaje, type Persona } from "../../tipos";
+import { MAXIMO_MENSAJE, type CitaMensaje, type Mensaje, type MensajeFijado, type Persona } from "../../tipos";
 import { etiquetaDia, horaCorta } from "../../utils/hora";
 
 interface Props {
@@ -17,6 +17,10 @@ interface Props {
   personas: Persona[];
   // uid de la persona que está usando la pantalla: sus mensajes se distinguen.
   miUid: string;
+  // Mensaje fijado arriba del chat. Solo el anfitrión puede fijar y quitar (null = quitar).
+  fijado: MensajeFijado | null;
+  soyAnfitrion: boolean;
+  alFijar: (mensajeId: string | null) => void;
 }
 
 // Un mismo color por persona: el del avatar que eligió, o uno estable sacado de su uid.
@@ -28,12 +32,14 @@ function colorDe(uid: string, personas: Persona[]): number {
   return n;
 }
 
-export function PanelChat({ cliente, roomId, estado, mensajes, historial, personas, miUid }: Props) {
+export function PanelChat({ cliente, roomId, estado, mensajes, historial, personas, miUid, fijado, soyAnfitrion, alFijar }: Props) {
   const contenedor = useRef<HTMLDivElement>(null);
   const escritura = useRef<HTMLTextAreaElement>(null);
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState("");
+  // Mensaje al que se está respondiendo (se muestra sobre el campo de texto y se guarda con el mensaje nuevo).
+  const [respondiendo, setRespondiendo] = useState<Mensaje | null>(null);
   // La lista solo baja sola si ya se estaba leyendo lo último; si no, se avisa con «mensajes nuevos».
   const alFinal = useRef(true);
   const ultimoId = useRef<string | null>(null);
@@ -103,14 +109,17 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
     if (vacio || enviando || sinConexion) return;
 
     const aEnviar = texto.trim();
+    const respuestaA = respondiendo;
     setEnviando(true);
     setErrorEnvio("");
     setTexto(""); // el campo queda libre enseguida; si algo falla, el texto vuelve
+    setRespondiendo(null);
     try {
-      await cliente.enviar(roomId, aEnviar);
+      await cliente.enviar(roomId, aEnviar, respuestaA?.id);
     } catch (error) {
       // Se devuelve el texto para poder reintentar, salvo que ya haya escrito otra cosa.
       setTexto((actual) => (actual ? actual : aEnviar));
+      setRespondiendo((actual) => actual ?? respuestaA);
       setErrorEnvio(error instanceof Error ? error.message : "No pudimos enviar el mensaje. Inténtalo de nuevo.");
     } finally {
       setEnviando(false);
@@ -118,8 +127,23 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
     }
   }
 
-  // Enter envía; Shift + Enter hace un salto de línea.
+  function responderA(mensaje: Mensaje) {
+    setRespondiendo(mensaje);
+    escritura.current?.focus();
+  }
+
+  // Al tocar la cita de una respuesta, la lista va al mensaje original (si está cargado).
+  function irAlOriginal(id: string) {
+    centrar(contenedor.current?.querySelector(`[data-mensaje="${CSS.escape(id)}"]`));
+  }
+
+  // Enter envía; Shift + Enter hace un salto de línea; Escape cancela la respuesta.
   function alPulsar(evento: KeyboardEvent<HTMLTextAreaElement>) {
+    if (evento.key === "Escape" && respondiendo) {
+      evento.preventDefault();
+      setRespondiendo(null);
+      return;
+    }
     if (evento.key === "Enter" && !evento.shiftKey && !evento.nativeEvent.isComposing) {
       evento.preventDefault();
       void enviar();
@@ -187,6 +211,43 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
     }
   }, [mensajes, miUid]);
 
+  // Cita del mensaje al que responde (arriba del texto). Es un botón: lleva al original.
+  const cita = (c: CitaMensaje, propio: boolean) => (
+    <button
+      type="button"
+      onClick={() => irAlOriginal(c.id)}
+      className={`mb-1 block w-full min-w-0 rounded-lg border-l-4 border-principal px-2 py-1 text-left text-xs ${propio ? "bg-white/50 dark:bg-black/20" : "bg-sala-campo"}`}
+    >
+      <span className="block font-bold">Respuesta a {c.uid === miUid ? "ti" : c.username}</span>
+      <span className="block truncate opacity-80">{c.texto}</span>
+    </button>
+  );
+
+  // Acciones de cada mensaje. Se ven al pasar el mouse o enfocar con el teclado, y siempre en pantallas táctiles.
+  const accionesDe = (m: Mensaje, alinear: string) => (
+    <div className={`flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${alinear}`}>
+      {/* Primero «Fijar» (solo el anfitrión) y luego «Responder». El mensaje ya fijado no lo ofrece: se quita con la X de arriba. */}
+      {soyAnfitrion && fijado?.id !== m.id && (
+        <button
+          type="button"
+          aria-label={`Fijar el mensaje de ${m.uid === miUid ? "ti" : m.username}`}
+          onClick={() => alFijar(m.id)}
+          className="min-h-8 rounded-lg px-2 text-xs font-bold text-enlace hover:bg-principal-suave"
+        >
+          Fijar
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={`Responder a ${m.uid === miUid ? "tu mensaje" : `${m.username}`}`}
+        onClick={() => responderA(m)}
+        className="min-h-8 rounded-lg px-2 text-xs font-bold text-enlace hover:bg-principal-suave"
+      >
+        Responder
+      </button>
+    </div>
+  );
+
   const iconoLupa = (
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
       <circle cx="11" cy="11" r="7" />
@@ -196,6 +257,33 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* Mensaje fijado por el anfitrión: siempre a la vista, arriba. Al tocarlo, la lista va al mensaje original. */}
+      {fijado && (
+        <section aria-label="Mensaje fijado" className="mx-3.5 mb-2 flex shrink-0 items-start gap-1 rounded-xl border-l-4 border-principal bg-principal-suave py-1 pl-3 pr-1">
+          <button type="button" onClick={() => irAlOriginal(fijado.id)} className="min-w-0 flex-1 py-1 text-left text-xs">
+            <span className="flex items-center gap-1 font-bold text-enlace">
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 17v5M9 3h6l-1 7 3 3H7l3-3Z" />
+              </svg>
+              Fijado · {fijado.uid === miUid ? "Tú" : fijado.username}
+            </span>
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">{fijado.texto}</span>
+          </button>
+          {soyAnfitrion && (
+            <button
+              type="button"
+              aria-label="Quitar el mensaje fijado"
+              onClick={() => alFijar(null)}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-suave hover:bg-white/60"
+            >
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </section>
+      )}
+
       {/* Buscador del chat: siempre visible. Con texto aparecen el contador y las flechas para recorrer las coincidencias. */}
       <div id="busqueda-chat" className="flex shrink-0 items-center px-3.5 pb-2 pt-1">
         <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[14px] bg-sala-campo pl-3 pr-1 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-enlace">
@@ -326,21 +414,23 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
                     </li>
                   )}
                   {propio ? (
-                    <li data-mensaje={m.id} className={`flex min-w-0 flex-col items-end ${inicio ? "mt-4" : "mt-0.5"}`}>
+                    <li data-mensaje={m.id} className={`group flex min-w-0 flex-col items-end ${inicio ? "mt-4" : "mt-0.5"}`}>
                       <p
                         className={`inline-block max-w-[88%] whitespace-pre-wrap rounded-2xl bg-[#e1eeff] px-3.5 py-2 text-left text-sm leading-snug text-[#0f2a55] dark:bg-[#1f4170] dark:text-white [overflow-wrap:anywhere] ${
                           inicio ? "" : "rounded-tr-md"
                         } ${fin ? "" : "rounded-br-md"} ${marca}`}
                       >
                         <span className="sr-only">Tú: </span>
+                        {m.respondeA && cita(m.respondeA, true)}
                         <Resaltado texto={m.texto} consulta={consulta} />
                       </p>
                       <time dateTime={m.creadoEn} className={fin ? "mt-1 text-[11px] text-suave" : "sr-only"}>
                         {horaCorta(m.creadoEn)}
                       </time>
+                      {accionesDe(m, "justify-end")}
                     </li>
                   ) : (
-                    <li data-mensaje={m.id} className={`flex min-w-0 gap-2.5 ${inicio ? "mt-4" : "mt-0.5"}`}>
+                    <li data-mensaje={m.id} className={`group flex min-w-0 gap-2.5 ${inicio ? "mt-4" : "mt-0.5"}`}>
                       {inicio ? <Avatar nombre={m.username} color={colorDe(m.uid, personas)} tam={30} /> : <span aria-hidden="true" className="w-[30px] shrink-0" />}
                       <div className="min-w-0 max-w-[88%]">
                         {inicio ? (
@@ -356,8 +446,10 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
                           </time>
                         )}
                         <p className={`whitespace-pre-wrap text-left text-sm leading-snug [overflow-wrap:anywhere] ${marca}`}>
+                          {m.respondeA && cita(m.respondeA, false)}
                           <Resaltado texto={m.texto} consulta={consulta} />
                         </p>
+                        {accionesDe(m, "justify-start")}
                       </div>
                     </li>
                   )}
@@ -381,12 +473,34 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
       </div>
 
       <form noValidate onSubmit={(e) => void enviar(e)} className="shrink-0 px-3.5 pb-3.5 pt-2">
+        {respondiendo && (
+          <div className="mb-1.5 flex items-start gap-2 rounded-xl bg-principal-suave px-3 py-2 text-xs">
+            <div id="respuesta-a" className="min-w-0 flex-1">
+              <p className="font-bold text-enlace">Respondiendo a {respondiendo.uid === miUid ? "tu mensaje" : respondiendo.username}</p>
+              <p className="truncate text-texto/80">{respondiendo.texto}</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Cancelar respuesta"
+              onClick={() => {
+                setRespondiendo(null);
+                escritura.current?.focus();
+              }}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-suave hover:bg-white/60"
+            >
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        )}
         <div className="flex items-end gap-1 rounded-2xl bg-sala-campo py-1 pl-4 pr-1 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-enlace">
           <textarea
             ref={escritura}
             rows={1}
             maxLength={MAXIMO_MENSAJE}
             aria-label="Escribe un mensaje"
+            aria-describedby={respondiendo ? "respuesta-a" : undefined}
             placeholder="Escribe un mensaje"
             className="campo-envuelto max-h-32 min-h-10 flex-1 resize-none bg-transparent py-2 text-sm text-texto placeholder:text-suave [field-sizing:content]"
             value={texto}

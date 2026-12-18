@@ -1,10 +1,12 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../Avatar";
 import { estadoPersona, type EstadoPersona, type MediosPropios } from "./estadoPersona";
 import { IconoMedio } from "./IconosMedios";
 import { OpcionesPersona } from "./OpcionesPersona";
 import type { ParRemoto } from "../../hooks/useVideollamada";
 import type { Persona } from "../../tipos";
+
+const ANCHO_MENU = 208; // px; el menú de opciones es angosto a propósito
 
 // Ícono de la lista. El estado también está escrito bajo el nombre, así que el dibujo no se lee dos veces.
 function Estado({ tipo, texto, className }: { tipo: Parameters<typeof IconoMedio>[0]["tipo"]; texto: string; className: string }) {
@@ -33,6 +35,7 @@ export function ListaPersonas({
   manos = [],
   accionesDe,
   encabezado,
+  pie,
 }: {
   personas: Persona[];
   miUid: string;
@@ -48,6 +51,7 @@ export function ListaPersonas({
   // Lo que el anfitrión puede hacer con esa persona; null si yo no soy el anfitrión.
   accionesDe?: (persona: Persona, estado: EstadoPersona) => ReactNode;
   encabezado?: ReactNode; // va arriba de la lista y se desplaza con ella
+  pie?: ReactNode; // va al final de la lista (por ejemplo, el aviso de invitar a alguien)
 }) {
   const rolDe = (uid: string): Rol => {
     if (anfitrionUid) return uid === anfitrionUid ? "Anfitrión" : "Invitado";
@@ -56,6 +60,10 @@ export function ListaPersonas({
   };
   const [busqueda, setBusqueda] = useState("");
   const [abierta, setAbierta] = useState<string | null>(null); // uid de la persona con las opciones a la vista
+  // Dónde se dibuja el menú de opciones (fijo en la pantalla, al lado del botón ⋮, para que la lista no lo corte).
+  const [posicion, setPosicion] = useState<{ top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const botonAbierto = useRef<HTMLElement | null>(null);
   const idBusqueda = useId();
 
   const texto = busqueda.trim().toLowerCase();
@@ -69,20 +77,50 @@ export function ListaPersonas({
       return { ...p, estado, acciones: p.uid === miUid ? null : accionesDe?.(p, estado) };
     });
 
-  // Muestra u oculta las opciones de una persona. Si quedan fuera de la vista (en celular la lista es baja), la lista
-  // baja hasta ellas. Se mueve solo la lista: scrollIntoView movería también el panel que la contiene.
+  // Abre o cierra el menú de una persona: pequeño, al lado izquierdo de su botón ⋮ (el panel está pegado al borde derecho).
   const zona = useRef<HTMLDivElement>(null);
   function alternarOpciones(uid: string, boton: HTMLElement) {
-    setAbierta(abierta === uid ? null : uid);
-    if (abierta === uid) return;
-    requestAnimationFrame(() => {
-      const opciones = document.getElementById(boton.getAttribute("aria-controls") ?? "")?.getBoundingClientRect();
-      const vista = zona.current?.getBoundingClientRect();
-      if (opciones && vista && opciones.bottom > vista.bottom) {
-        zona.current?.scrollBy({ top: Math.min(opciones.bottom - vista.bottom, opciones.top - vista.top) });
-      }
-    });
+    if (abierta === uid) return setAbierta(null);
+    const r = boton.getBoundingClientRect();
+    botonAbierto.current = boton;
+    setPosicion({ top: r.top, left: Math.max(8, r.left - ANCHO_MENU - 6) });
+    setAbierta(uid);
   }
+
+  // Ya dibujado, se sube si se saldría por abajo de la pantalla.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!abierta || !menu || !posicion) return;
+    const maxTop = window.innerHeight - menu.offsetHeight - 8;
+    if (posicion.top > maxTop) setPosicion({ ...posicion, top: Math.max(8, maxTop) });
+  }, [abierta, posicion]);
+
+  // Se cierra con Esc (el foco vuelve al botón), con un clic afuera, al desplazar la lista o al cambiar el tamaño.
+  useEffect(() => {
+    if (!abierta) return;
+    const cerrar = () => setAbierta(null);
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setAbierta(null);
+      botonAbierto.current?.focus();
+    };
+    const alPulsar = (e: PointerEvent) => {
+      const objetivo = e.target as Node;
+      if (menuRef.current?.contains(objetivo) || botonAbierto.current?.contains(objetivo)) return;
+      setAbierta(null);
+    };
+    const lista = zona.current;
+    document.addEventListener("keydown", alTeclear);
+    document.addEventListener("pointerdown", alPulsar);
+    window.addEventListener("resize", cerrar);
+    lista?.addEventListener("scroll", cerrar);
+    return () => {
+      document.removeEventListener("keydown", alTeclear);
+      document.removeEventListener("pointerdown", alPulsar);
+      window.removeEventListener("resize", cerrar);
+      lista?.removeEventListener("scroll", cerrar);
+    };
+  }, [abierta]);
 
   // «Tú · Presentando su pantalla · Cámara encendida · Micrófono apagado», o «Solo en el chat».
   const textoEstado = ({ uid, estado }: (typeof visibles)[number]) =>
@@ -189,7 +227,20 @@ export function ListaPersonas({
             )}
           </div>
           {puedeAbrir(p) && (
-            <div id={`${idBusqueda}-${p.uid}`} hidden={abierta !== p.uid} className="pb-2 pt-1">
+            <div
+              id={`${idBusqueda}-${p.uid}`}
+              ref={abierta === p.uid ? menuRef : undefined}
+              role="group"
+              aria-label={`Opciones de ${p.username}`}
+              hidden={abierta !== p.uid}
+              // Tras elegir una acción el menú se cierra (el control de volumen no es un botón, así que no lo cierra).
+              onClick={(e) => {
+                const boton = (e.target as Element).closest("button");
+                if (boton && boton.getAttribute("aria-pressed") === null) setAbierta(null);
+              }}
+              style={abierta === p.uid && posicion ? { top: posicion.top, left: posicion.left, width: ANCHO_MENU } : undefined}
+              className="fixed z-40 rounded-xl bg-sala-tarjeta p-2 shadow-[0_10px_34px_rgba(80,50,160,0.3)] ring-1 ring-borde"
+            >
               <OpcionesPersona
                 nombre={p.username}
                 volumen={p.estado.medios ? (volumenes[p.uid] ?? 1) : null}
@@ -209,6 +260,9 @@ export function ListaPersonas({
         </p>
       )}
       </div>
+
+      {/* Fijo al final del panel, debajo de la lista. */}
+      {pie && <div className="shrink-0 pt-2">{pie}</div>}
     </div>
   );
 }

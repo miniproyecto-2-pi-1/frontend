@@ -23,7 +23,7 @@
   --exito: #1f7a3f;
   --exito-fondo: #ddf3e4;
   --lienzo: #eee8fa; /* fondo de la página, detrás de encabezado y tarjetas */
-  --sala-fondo: #f1eefb; /* fondo de la sala */
+  --sala-fondo: #eaf0f7; /* fondo de la sala */
   --sala-tarjeta: #ffffff; /* tarjetas flotantes de la sala */
   --sala-campo: #f1eefb; /* campos y botones sobre una tarjeta */
   --principal-suave: #ece6fd;
@@ -122,7 +122,8 @@ main:focus {
   .btn-principal,
   .btn-secundario {
     display: inline-flex;
-    min-height: 2.75rem;
+    min-height: 2.5rem;
+    font-size: 0.9375rem;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
@@ -178,7 +179,7 @@ main:focus {
 
 /* Reacción sobre la casilla de una persona: sube un poco y se desvanece (dura lo mismo que DURACION_REACCION_MS). */
 .reaccion {
-  animation: reaccion 4s ease-out forwards;
+  animation: reaccion 2.8s ease-out forwards;
 }
 @keyframes reaccion {
   0% { opacity: 0; transform: translateY(1rem) scale(0.6); }

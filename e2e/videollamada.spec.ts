@@ -103,6 +103,9 @@ test.describe.serial("Videollamada entre tres navegadores (US-12, US-13, US-14)"
 
   test("6. al compartir la pantalla los otros dos la ven, con la cámara de quien presenta en pequeño", async () => {
     await b.pagina.getByRole("button", { name: "Compartir pantalla", exact: true }).click();
+    // Primero se explica qué se va a elegir; después abre el selector del navegador.
+    await expect(b.pagina.getByRole("dialog").getByText("Elige una pestaña, una ventana o la pantalla completa")).toBeVisible();
+    await b.pagina.getByRole("button", { name: "Elegir qué compartir" }).click();
     for (const p of [a, c]) {
       // Se anuncia sin mover el foco y queda un aviso fijo.
       await expect(anuncio(p, `${b.username} empezó a presentar`)).toHaveCount(1);

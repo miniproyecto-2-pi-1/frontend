@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useDesplegable } from "../hooks/useDesplegable";
 
@@ -18,8 +19,13 @@ interface Props {
   sobreColor?: boolean;
   // Círculo con borde alrededor de los tres puntos (en el encabezado de la sala); sin él, solo los puntos (en las tarjetas).
   contorno?: boolean;
+  // Hacia dónde se abre el panel: «izquierda» (por defecto) lo alinea al borde derecho del botón; «derecha» lo abre a la
+  // derecha del botón si cabe en la pantalla (si no, cae a la izquierda para no cortarse).
+  abrirHacia?: "izquierda" | "derecha";
   className?: string;
 }
+
+const ANCHO_PANEL = 224; // w-56
 
 const ICONOS = {
   editar: (
@@ -46,9 +52,15 @@ const ICONOS = {
 
 // Botón de tres puntos (⋯) con las acciones de una sala. Usa el mismo menú desplegable que el de la cuenta
 // (useDesplegable): se abre con Enter o Espacio, se recorre con Tab, y Esc lo cierra devolviendo el foco al botón.
-export function MenuAcciones({ etiqueta, acciones, sobreColor = false, contorno = false, className = "" }: Props) {
+export function MenuAcciones({ etiqueta, acciones, sobreColor = false, contorno = false, abrirHacia = "izquierda", className = "" }: Props) {
   const { pathname } = useLocation();
   const menu = useDesplegable(pathname);
+  const [cabeADerecha, setCabeADerecha] = useState(true);
+  useLayoutEffect(() => {
+    if (!menu.abierto || abrirHacia !== "derecha") return;
+    const izquierda = menu.contenedor.current?.getBoundingClientRect().left ?? 0;
+    setCabeADerecha(izquierda + ANCHO_PANEL + 8 <= window.innerWidth);
+  }, [menu.abierto, abrirHacia, menu.contenedor]);
 
   return (
     // Si quien lo usa lo posiciona con «absolute», ya es punto de referencia del panel; si no, se le da «relative».
@@ -70,7 +82,7 @@ export function MenuAcciones({ etiqueta, acciones, sobreColor = false, contorno 
 
       <div
         {...menu.propsPanel}
-        className="absolute right-0 top-full z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-2xl bg-sala-tarjeta p-2 text-left text-texto shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:ring-1 dark:ring-white/10"
+        className={`absolute ${abrirHacia === "derecha" && cabeADerecha ? "left-0" : "right-0"} top-full z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-2xl bg-sala-tarjeta p-2 text-left text-texto shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:ring-1 dark:ring-white/10`}
       >
         <ul className="flex flex-col gap-1">
           {acciones.map((accion, i) => (

@@ -9,7 +9,9 @@ import { ModalAccesible } from "../components/ModalAccesible";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { useTitulo } from "../hooks/useTitulo";
-import { tieneEspaciosSobrantes, validarCodigoSala } from "../validacionSala";
+import type { MensajeFijado } from "../tipos";
+import { EsperaServidor } from "../components/EsperaServidor";
+import { enlaceDeSala, formatearCodigoSala, tieneEspaciosSobrantes, validarCodigoSala } from "../validacionSala";
 
 export type SalaPropia = {
   id: string;
@@ -17,6 +19,7 @@ export type SalaPropia = {
   creadaEn?: string;
   esAdministrador?: boolean;
   anfitrionUid?: string;
+  mensajeFijado?: MensajeFijado;
 };
 
 const MAX_NOMBRE = 50;
@@ -320,6 +323,15 @@ export function MisSalas() {
     }
   }
 
+  async function copiarEnlace(id: string) {
+    try {
+      await navigator.clipboard.writeText(enlaceDeSala(id));
+      setAviso("Enlace copiado. Quien lo abra entra directo a la sala.");
+    } catch {
+      setAviso("No pudimos copiar el enlace. Inténtalo de nuevo.");
+    }
+  }
+
   async function copiar(id: string) {
     try {
       await navigator.clipboard.writeText(id);
@@ -393,7 +405,7 @@ export function MisSalas() {
               aria-invalid={errorCodigo ? true : undefined}
               aria-describedby="codigo-sala-ayuda"
               onChange={(e) => {
-                setCodigo(e.target.value);
+                setCodigo(formatearCodigoSala(e.target.value));
                 setErrorCodigo("");
               }}
             />
@@ -424,11 +436,13 @@ export function MisSalas() {
             >
               {tieneEspaciosSobrantes(codigo)
                 ? "Quitamos los espacios al inicio y al final del código."
-                : "Te lo comparte quien creó la sala."}
+                : "Te lo comparte quien creó la sala. El guion se pone solo."}
             </p>
           )}
         </form>
       </div>
+
+      <EsperaServidor activo={uniendo} className="-mt-3 mb-4" />
 
       <div role="status" aria-live="polite">
         {aviso && (
@@ -451,6 +465,7 @@ export function MisSalas() {
           <p className="mb-4 font-semibold text-suave">
             ◌ Conectando… Cargando tus salas…
           </p>
+          <EsperaServidor activo={cargando} className="-mt-2 mb-4" />
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((n) => (
@@ -489,7 +504,7 @@ export function MisSalas() {
         >
           <h2
             id="sin-salas"
-            className="mb-2 text-xl font-bold"
+            className="mb-2 text-lg font-bold"
           >
             Aún no tienes salas
           </h2>
@@ -501,7 +516,7 @@ export function MisSalas() {
         </section>
       ) : (
         <>
-        <h2 className="mb-4 mt-2 text-xl font-bold">
+        <h2 className="mb-4 mt-2 text-lg font-bold">
           Tus salas
         </h2>
 
@@ -537,7 +552,7 @@ export function MisSalas() {
                       etiqueta={`Más acciones de la sala ${sala.nombre}`}
                       acciones={[
                         {
-                          texto: "Editar sala",
+                          texto: "Cambiar nombre de sala",
                           icono: "editar",
                           alElegir: (boton) =>
                             abrirAccion("editar", sala, boton),
@@ -574,20 +589,33 @@ export function MisSalas() {
                     </svg>
                   </Link>
 
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 font-bold text-enlace no-underline transition-colors hover:bg-principal-suave"
-                    aria-label={`Copiar ID de ${sala.nombre}`}
-                    onClick={() =>
-                      void copiar(sala.id)
-                    }
-                  >
-                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="9" y="9" width="11" height="11" rx="2" />
-                      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-                    </svg>
-                    Copiar ID
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 font-bold text-enlace no-underline transition-colors hover:bg-principal-suave"
+                      aria-label={`Copiar ID de ${sala.nombre}`}
+                      onClick={() => void copiar(sala.id)}
+                    >
+                      Copiar ID
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+                      </svg>
+                    </button>
+
+                    {/* Solo el ícono; el nombre sale al acercar el mouse (title) y lo lee el lector de pantalla (aria-label). */}
+                    <button
+                      type="button"
+                      className="inline-flex size-11 items-center justify-center rounded-xl text-enlace transition-colors hover:bg-principal-suave"
+                      aria-label={`Copiar enlace de ${sala.nombre}`}
+                      title="Copiar enlace"
+                      onClick={() => void copiarEnlace(sala.id)}
+                    >
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               </li>
             );
@@ -599,7 +627,7 @@ export function MisSalas() {
       {modal && (
         <ModalAccesible
           titulo="Nueva sala"
-          descripcion="Ponle un nombre para que tu grupo la reconozca."
+          descripcion="Escribe un nombre para que tu grupo la reconozca."
           alCerrar={cerrarModal}
           ocupado={creando}
           iniciadorRef={abrirRef}
@@ -636,6 +664,8 @@ export function MisSalas() {
               </p>
             )}
 
+            <EsperaServidor activo={creando} className="mt-3" />
+
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
@@ -665,11 +695,15 @@ export function MisSalas() {
           sala={accion.sala}
           iniciadorRef={iniciadorRef}
           alCerrar={() => setAccion(null)}
-          alEliminada={() => {
+          alEliminada={(alcance) => {
             setSalas((actuales) =>
               actuales.filter((s) => s.id !== accion.sala.id)
             );
-            setAviso(`Sala «${accion.sala.nombre}» eliminada`);
+            setAviso(
+              alcance === "mi"
+                ? `Sala «${accion.sala.nombre}» oculta de tu lista. Su chat se conserva.`
+                : `Sala «${accion.sala.nombre}» eliminada`
+            );
             setAccion(null);
           }}
         />

@@ -10,7 +10,7 @@ interface Etapa {
 export function PantallaPendiente({ titulo, etapas, children }: { titulo: string; etapas: Etapa[]; children?: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="mb-2 text-3xl font-bold">{titulo}</h1>
+      <h1 className="mb-2 text-2xl font-bold">{titulo}</h1>
       <p className="mb-6 text-suave">Esta pantalla se hará en un sprint posterior. Por ahora solo existe su ruta.</p>
       <section aria-label={`Cuándo se hará ${titulo}`} className="tarjeta">
         <ul className="flex flex-col gap-3">

@@ -4,6 +4,7 @@ import { ApiError, apiFetch } from "../api";
 import { EstadoConexionSala } from "../components/EstadoConexionSala";
 import { MenuAcciones } from "../components/MenuAcciones";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { EsperaServidor } from "../components/EsperaServidor";
 import { AvisoSalaEliminada } from "../components/sala/AvisoSalaEliminada";
 import { AvisoFijo, AvisosSala } from "../components/sala/AvisosSala";
 import { BotonPantalla } from "../components/sala/BotonPantalla";
@@ -13,13 +14,15 @@ import { MenuMas } from "../components/sala/MenuMas";
 import { ModalAtajos } from "../components/sala/ModalAtajos";
 import { ModalDispositivos } from "../components/sala/ModalDispositivos";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
+import { ModalElegirPantalla } from "../components/sala/ModalElegirPantalla";
 import { ModalExpulsar } from "../components/sala/ModalExpulsar";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { VentanaPedirPermiso, VentanaPermisoDenegado } from "../components/sala/PermisosMedios";
 import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
-import { BotonesEntrada, PanelModeracion } from "../components/sala/PanelModeracion";
+import { PanelModeracion } from "../components/sala/PanelModeracion";
 import { PanelChat } from "../components/sala/PanelChat";
 import { SonidoRemoto } from "../components/sala/SonidoRemoto";
+import { enlaceDeSala } from "../validacionSala";
 import { ATAJOS, useAtajos } from "../hooks/useAtajos";
 import { useHistorialSala } from "../hooks/useHistorialSala";
 import { useMediosPropios } from "../hooks/useMediosPropios";
@@ -30,7 +33,7 @@ import { useSalaTiempoReal } from "../hooks/useSalaTiempoReal";
 import { useTitulo } from "../hooks/useTitulo";
 import { useVideollamada } from "../hooks/useVideollamada";
 import type { EstadoPersona } from "../components/sala/estadoPersona";
-import type { Persona } from "../tipos";
+import type { MensajeFijado, Persona } from "../tipos";
 import { useSesion } from "../sesion/SesionContext";
 import type { OrdenAnfitrion } from "../tiempoReal";
 import type { SalaPropia } from "./MisSalas";
@@ -38,8 +41,10 @@ import type { SalaPropia } from "./MisSalas";
 // Confirmación que se ve en Mis salas al salir (como en el prototipo).
 const AVISO_SALIDA = "Saliste de la sala. Tu cámara y tu micrófono se apagaron.";
 
-const RUTA_SONIDO = "M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14";
-const RUTA_SIN_SONIDO = "M11 5 6 9H3v6h3l5 4ZM16 9l5 6M21 9l-5 6";
+// «Silenciar a los demás»: una persona y un parlante. Con ondas, se oye a los demás; con una X, están silenciados.
+const RUTA_PERSONA_ALTAVOZ = "M6.5 10a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6M1.5 19.5v-1a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v1M13.5 10v4h2l3 2.5v-9l-3 2.5Z";
+const RUTA_SONIDO = `${RUTA_PERSONA_ALTAVOZ}M20.5 9.5a3.5 3.5 0 0 1 0 5`;
+const RUTA_SIN_SONIDO = `${RUTA_PERSONA_ALTAVOZ}M20 10l3 4M23 10l-3 4`;
 
 // Cuando desaparece lo que tenía el foco, pasa a un botón de la barra (el micrófono, o el que se diga) para no volver al principio de la página.
 // (La barra se pinta dos veces: se toma la que se ve.)
@@ -48,7 +53,46 @@ function enfocarControl(control: "microfono" | "pantalla" = "microfono") {
   botones.find((boton) => boton.offsetParent !== null)?.focus();
 }
 
-const CLASE_ACCION = "min-h-9 rounded-lg bg-sala-tarjeta px-3 text-left text-sm font-bold text-enlace ring-1 ring-borde hover:bg-principal-suave";
+// Cada control de la barra lleva su nombre escrito debajo (tablet y computador): un ícono solo no dice qué hace. Es
+// decorativo (aria-hidden) porque el botón ya tiene su nombre accesible. En celular no cabe: ahí quedan solo los íconos.
+function Etiquetado({ texto, className = "", children }: { texto: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`flex flex-col items-center gap-1 ${className}`}>
+      {children}
+      <span aria-hidden="true" className="hidden text-[11px] font-semibold leading-none text-suave md:block acostado:hidden">
+        {texto}
+      </span>
+    </div>
+  );
+}
+
+// Solo el ícono de enlace, junto al botón del ID. El nombre aparece en un aviso al acercar el mouse o enfocar con el teclado
+// (y lo lee el lector de pantalla por aria-label).
+function BotonCopiarEnlace({ etiqueta, alPulsar }: { etiqueta: string; alPulsar: () => void }) {
+  return (
+    <span className="group/enlace relative inline-flex">
+      <button
+        type="button"
+        aria-label={etiqueta}
+
+        onClick={alPulsar}
+        className="inline-flex size-9 items-center justify-center rounded-xl bg-principal-suave text-enlace transition-colors hover:bg-principal hover:text-white"
+      >
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+        </svg>
+      </button>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 w-max -translate-x-1/2 rounded-lg bg-texto px-2.5 py-1 text-xs font-semibold text-fondo opacity-0 shadow-lg transition-opacity group-hover/enlace:opacity-100 group-focus-within/enlace:opacity-100"
+      >
+        Copiar enlace
+      </span>
+    </span>
+  );
+}
+
+const CLASE_ACCION = "min-h-8 w-full rounded-lg px-2.5 text-left text-xs font-bold text-enlace hover:bg-principal-suave";
 
 export function Sala() {
   const { id = "" } = useParams();
@@ -61,6 +105,8 @@ export function Sala() {
   const [mostrarCreada, setMostrarCreada] = useState(creada);
 
   const [sala, setSala] = useState<SalaPropia | null>(null);
+  // Mensaje fijado arriba del chat: llega al cargar la sala y cada vez que el anfitrión lo cambia.
+  const [mensajeFijado, setMensajeFijado] = useState<MensajeFijado | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -69,6 +115,7 @@ export function Sala() {
   // Acciones del anfitrión (US-07): editar el nombre de la sala.
   const [editando, setEditando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
+  const [eligiendoPantalla, setEligiendoPantalla] = useState(false);
   // El anfitrión eliminó la sala mientras estabas dentro (evento «sala-eliminada»).
   const [eliminadaPorAnfitrion, setEliminadaPorAnfitrion] = useState(false);
   const iniciadorRef = useRef<HTMLButtonElement | null>(null);
@@ -147,6 +194,12 @@ export function Sala() {
   alRecibirOrden.current = (orden) => {
     if (orden === "silenciado") {
       if (medios.silenciar()) participacion.avisar("El anfitrión apagó tu micrófono. Puedes volver a encenderlo.", "anfitrion");
+    } else if (orden === "camara-apagada") {
+      // Solo se apaga: nadie puede encender la cámara de otra persona.
+      if (medios.camara) {
+        void medios.alternarCamara();
+        participacion.avisar("El anfitrión apagó tu cámara. Puedes volver a encenderla.", "anfitrion");
+      }
     } else {
       videollamada.dejarPantalla();
       participacion.avisar("El anfitrión detuvo tu pantalla compartida.", "anfitrion");
@@ -162,6 +215,31 @@ export function Sala() {
     setVentana(null);
   }, [fuera]);
 
+  // Solo el anfitrión: fija un mensaje del chat arriba para todos, o lo quita (null).
+  async function fijarMensaje(mensajeId: string | null) {
+    if (await participacion.enviar("anfitrion:fijar-mensaje", mensajeId ? { mensajeId } : {})) {
+      avisar(mensajeId ? "Mensaje fijado para todos" : "Mensaje fijado quitado", 2000);
+    }
+  }
+
+  // La sala de espera se activa y se quita desde Participantes.
+  async function cambiarEspera(activa: boolean) {
+    if (await participacion.enviar("anfitrion:sala-espera", { activa })) {
+      avisar(activa ? "Sala de espera activada: tú aceptas quién entra" : "Sala de espera desactivada");
+    }
+  }
+
+  // El aviso «alguien está por entrar» lleva a Participantes, donde se acepta o se rechaza.
+  function irAQuienEspera() {
+    setPestana("personas");
+    // La pestaña tarda un instante en verse: el foco va al primer «Aceptar», para admitir con el teclado.
+    setTimeout(() => {
+      const aceptar = document.querySelector<HTMLButtonElement>('#panel-personas button[aria-label^="Aceptar a"]');
+      (aceptar ?? botonPersonas.current)?.focus();
+      document.getElementById("moderacion-sala")?.scrollIntoView({ block: "nearest" });
+    }, 80);
+  }
+
   async function responderEntrada(uid: string, aceptar: boolean) {
     if (await participacion.enviar("anfitrion:admitir", { uid, aceptar })) enfocarControl();
   }
@@ -176,6 +254,7 @@ export function Sala() {
       setEliminando(false);
       setEliminadaPorAnfitrion(true);
     });
+    const quitarFijado = cliente.alMensajeFijado(setMensajeFijado);
     const quitarActualizada = cliente.alSalaActualizada((nombre) => {
       setSala((actual) => (actual ? { ...actual, nombre } : actual));
       avisar(`El anfitrión cambió el nombre de la sala a «${nombre}»`);
@@ -183,6 +262,7 @@ export function Sala() {
     return () => {
       quitarEliminada();
       quitarActualizada();
+      quitarFijado();
     };
   }, [tiempoReal.cliente]);
 
@@ -225,6 +305,17 @@ export function Sala() {
     setMomentoMensaje(Date.now());
     if (temporizadorAviso.current) clearTimeout(temporizadorAviso.current);
     temporizadorAviso.current = setTimeout(() => setMensaje((actual) => (actual === texto ? "" : actual)), milisegundos);
+  }
+
+  async function copiarEnlace() {
+    let texto: string;
+    try {
+      await navigator.clipboard.writeText(enlaceDeSala(sala?.id ?? id));
+      texto = "Enlace copiado. Quien lo abra entra directo a la sala.";
+    } catch {
+      texto = "No pudimos copiar el enlace. Inténtalo de nuevo.";
+    }
+    avisar(texto, 2500);
   }
 
   async function copiar() {
@@ -278,6 +369,13 @@ export function Sala() {
     if (!medios.flujo) return activarMedios();
     const quedo = await medios.alternarCamara();
     avisar(quedo === null ? "No pudimos encender la cámara." : quedo ? "Cámara encendida" : "Cámara apagada", 2000);
+  }
+
+  // Antes del selector del navegador se explica qué se va a elegir (una sola vez por sesión del navegador).
+  function pedirCompartir() {
+    if (sessionStorage.getItem("pantallaExplicada")) return void videollamada.compartirPantalla();
+    iniciadorRef.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    setEligiendoPantalla(true);
   }
 
   // Compartir pantalla (US-14). En celular los navegadores no lo permiten: el botón lo explica.
@@ -340,12 +438,10 @@ export function Sala() {
   // Los mensajes del cuadro de video se pueden cerrar. Vuelven si la situación cambia: otro estado de los permisos,
   // o quedarte otra vez a solas después de haber tenido compañía.
   const [permisosCerrado, setPermisosCerrado] = useState(false);
-  const [invitacionCerrada, setInvitacionCerrada] = useState(false);
-  const acompanado = personas.length > 1;
   useEffect(() => setPermisosCerrado(false), [medios.estado, id]);
-  useEffect(() => setInvitacionCerrada(false), [acompanado, id]);
   const mostrarPermisos = sinMedios && !permisosCerrado;
-  const mostrarInvitacion = personas.length === 1 && !invitacionCerrada;
+  // Estado vacío (US-09): solo estás tú. El aviso va al final de la lista de Participantes.
+  const mostrarInvitacion = personas.length === 1;
 
   // La X de un mensaje.
   const botonCerrar = (texto: string, alCerrar: () => void) => (
@@ -370,10 +466,15 @@ export function Sala() {
     if (!moderacion) return null;
     const { uid, username } = persona;
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-0.5 border-t border-borde pt-1.5">
         {estado.medios?.microfono && (
           <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:silenciar", { uid })}>
             Apagar su micrófono
+          </button>
+        )}
+        {estado.medios?.camara && (
+          <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:apagar-camara", { uid })}>
+            Apagar su cámara
           </button>
         )}
         {estado.presentando && (
@@ -440,8 +541,9 @@ export function Sala() {
       )}
       {mostrarPermisos && (
         <AvisoFijo
-          color="error"
+          color="neutro"
           icono="error"
+          iconoClase="text-error"
           anunciar
           accion={
             <button type="button" onClick={activarMedios} className="min-h-9 w-full rounded-xl bg-principal px-3 font-bold text-white hover:bg-enlace dark:hover:text-fondo">
@@ -467,9 +569,17 @@ export function Sala() {
         <AvisoFijo
           color="info"
           icono="anfitrion"
-          accion={<BotonesEntrada persona={moderacion.esperando[0]} alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)} />}
+          accion={
+            <button
+              type="button"
+              onClick={irAQuienEspera}
+              className="min-h-8 rounded-xl bg-sala-tarjeta px-3 font-bold text-enlace hover:bg-principal-suave"
+            >
+              Ver en Participantes
+            </button>
+          }
         >
-          <b>{moderacion.esperando[0].username}</b> quiere entrar
+          <b>{moderacion.esperando[0].username}</b> está por entrar
           {moderacion.esperando.length > 1 && ` · y ${moderacion.esperando.length - 1} más`}
         </AvisoFijo>
       )}
@@ -482,6 +592,7 @@ export function Sala() {
       aria-label="Controles de la sala"
       className="flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-[22px] bg-sala-tarjeta px-2 py-2 shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-white/10 sm:gap-2.5 sm:px-3.5 sm:py-2.5 acostado:flex-col acostado:gap-1 acostado:p-1.5"
     >
+      <Etiquetado texto="Micrófono">
       <button
         type="button"
         data-control="microfono"
@@ -500,6 +611,8 @@ export function Sala() {
           ),
         )}
       </button>
+      </Etiquetado>
+      <Etiquetado texto="Cámara">
       <button
         type="button"
         onClick={() => void pulsarCamara()}
@@ -517,14 +630,18 @@ export function Sala() {
           ),
         )}
       </button>
+      </Etiquetado>
+      <Etiquetado texto="Compartir">
       <BotonPantalla
         compartiendo={comparto}
         motivo={motivoSinPantalla}
-        alPulsar={comparto ? videollamada.dejarPantalla : () => void videollamada.compartirPantalla()}
+        alPulsar={comparto ? videollamada.dejarPantalla : () => pedirCompartir()}
         className={claseBoton}
       >
         {icono(<path d={comparto ? "M3 5h18v11H3ZM8 20h8M12 16v4M9.5 8l5 5M14.5 8l-5 5" : "M3 5h18v11H3ZM8 20h8M12 16v4M12 13V8M9.5 10.5 12 8l2.5 2.5"} />)}
       </BotonPantalla>
+      </Etiquetado>
+      <Etiquetado texto="Mano">
       <button
         type="button"
         onClick={alternarMano}
@@ -536,6 +653,45 @@ export function Sala() {
       >
         {icono(<path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11M15 10V4.5a1.5 1.5 0 0 0-3 0V10M12 10V5.5a1.5 1.5 0 0 0-3 0V13l-2.2-2.2a1.6 1.6 0 0 0-2.3 2.2l4.3 5.6A6 6 0 0 0 18 15v-4" />)}
       </button>
+      </Etiquetado>
+      <Etiquetado texto="Reacciones">
+        {/* No cierra el menú: se puede reaccionar varias veces seguidas. */}
+        <MenuMas
+          className={claseBoton}
+          nombre="Reacciones"
+          icono={icono(<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01" />)}
+          opciones={[]}
+        >
+          <div role="group" aria-label="Reacciones" className="flex justify-between">
+            {REACCIONES.map(({ emoji, nombre }) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`Reaccionar: ${nombre}`}
+                title={nombre}
+                onClick={() => void participacion.enviar("reaccion", { emoji })}
+                className="grid size-10 place-items-center rounded-xl text-2xl hover:bg-sala-campo"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </MenuMas>
+      </Etiquetado>
+      {/* En celular no cabe: está en «Más opciones». */}
+      <Etiquetado texto={silenciado ? "Silenciado" : "Con sonido"} className="max-sm:hidden acostado:hidden">
+      <button
+        type="button"
+        onClick={alternarSilencio}
+        aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
+        className={`${claseBoton} max-sm:hidden acostado:hidden ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
+      >
+        {icono(<path d={silenciado ? RUTA_SIN_SONIDO : RUTA_SONIDO} />)}
+      </button>
+
+      </Etiquetado>
+      <Etiquetado texto="Más">
       <MenuMas
         className={claseBoton}
         alerta={silenciado}
@@ -551,8 +707,7 @@ export function Sala() {
             ruta: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
             alElegir: (boton) => {
               iniciadorRef.current = boton;
-              if (medios.flujo) setVentana("dispositivos");
-              else activarMedios(); // sin permiso el navegador no dice qué dispositivos hay
+              setVentana("dispositivos"); // abrir la ventana no pide permiso ni enciende nada
             },
           },
           {
@@ -565,37 +720,15 @@ export function Sala() {
           },
         ]}
       >
-        {/* No cierra el menú: se puede reaccionar varias veces seguidas. */}
-        <div role="group" aria-label="Reacciones" className="mb-1 flex justify-between border-b border-borde pb-1.5">
-          {REACCIONES.map(({ emoji, nombre }) => (
-            <button
-              key={emoji}
-              type="button"
-              aria-label={`Reaccionar: ${nombre}`}
-              title={nombre}
-              onClick={() => void participacion.enviar("reaccion", { emoji })}
-              className="grid size-10 place-items-center rounded-xl text-2xl hover:bg-sala-campo"
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
       </MenuMas>
+      </Etiquetado>
       <span aria-hidden="true" className="h-7 w-px bg-borde acostado:hidden" />
-      {/* En celular no cabe: está en «Más opciones». */}
-      <button
-        type="button"
-        onClick={alternarSilencio}
-        aria-label={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
-        title={silenciado ? "Activar el sonido de los demás" : "Silenciar a los demás"}
-        className={`${claseBoton} max-sm:hidden acostado:hidden ${silenciado ? "bg-error-fondo text-error" : "bg-sala-campo text-texto hover:bg-principal-suave"}`}
-      >
-        {icono(<path d={silenciado ? RUTA_SIN_SONIDO : RUTA_SONIDO} />)}
-      </button>
 
+      <Etiquetado texto="Salir">
       <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Salir de la sala" title="Salir de la sala" className={`${claseBoton} w-14 bg-[#dc2626] text-white no-underline shadow-sm hover:bg-[#b91c1c] sm:w-16 acostado:w-10`}>
         {icono(<path transform="rotate(135 12 12)" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />, 23)}
       </Link>
+      </Etiquetado>
     </div>
   );
 
@@ -603,37 +736,23 @@ export function Sala() {
     // En computador la sala ocupa justo la pantalla. En celular se desplaza (Figma M07): video de alto fijo, panel con alto
     // suficiente para leer y la barra de controles pegada abajo (o a la derecha, si está en horizontal).
     <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none max-lg:overflow-y-auto lg:overflow-hidden acostado:pr-[3.75rem]">
-      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
-        <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
+      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-sala-tarjeta dark:bg-transparent dark:shadow-none px-3 py-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-0 mx-3 mb-3 mt-3 sm:mx-4 sm:px-4">
+        <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-campo dark:bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
         </Link>
 
         {sala ? (
           <>
             <div className="flex min-w-0 items-center gap-1">
-              <h1 className="max-w-[45vw] truncate text-2xl font-bold tracking-tight text-enlace sm:max-w-none">{sala.nombre}</h1>
+              <h1 className="max-w-[45vw] truncate text-xl font-bold tracking-tight text-enlace sm:max-w-none">{sala.nombre}</h1>
 
               {sala.esAdministrador !== false && (
                 <MenuAcciones
                   etiqueta={`Más acciones de la sala ${sala.nombre}`}
+                  abrirHacia="derecha"
                   acciones={[
-                    ...(moderacion
-                      ? [
-                          {
-                            texto: moderacion.salaEspera ? "Quitar sala de espera" : "Activar sala de espera",
-                            icono: "espera" as const,
-                            alElegir: async (boton: HTMLButtonElement | null) => {
-                              boton?.focus();
-                              const activa = !moderacion.salaEspera;
-                              if (await participacion.enviar("anfitrion:sala-espera", { activa })) {
-                                avisar(activa ? "Sala de espera activada: tú aceptas quién entra" : "Sala de espera desactivada");
-                              }
-                            },
-                          },
-                        ]
-                      : []),
                     {
-                      texto: "Editar sala",
+                      texto: "Cambiar nombre de sala",
                       icono: "editar",
                       alElegir: (boton) => {
                         iniciadorRef.current = boton;
@@ -656,28 +775,29 @@ export function Sala() {
 
             <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.entrada !== null} />
 
-            <span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
-              <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-2xl bg-sala-campo dark:bg-sala-tarjeta p-1 text-xs font-semibold shadow-sm">
               <button
                 type="button"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
-                aria-label={`Copiar ID de la sala ${sala.nombre}`}
+                className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
+                aria-label={`Copiar ID de la sala ${sala.nombre}: ${sala.id}`}
+                title="Copiar ID"
                 onClick={() => void copiar()}
               >
+                <span className="min-w-0 truncate font-mono tracking-wide"><span aria-hidden="true" className="font-sans">ID:</span> {sala.id}</span>
                 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="9" y="9" width="11" height="11" rx="2" />
                   <path d="M5 15V6a2 2 0 0 1 2-2h9" />
                 </svg>
-                Copiar ID
               </button>
+              <BotonCopiarEnlace etiqueta={`Copiar enlace de la sala ${sala.nombre}`} alPulsar={() => void copiarEnlace()} />
             </span>
           </>
         ) : (
-          <h1 className="text-2xl font-bold">Sala</h1>
+          <h1 className="text-xl font-bold">Sala</h1>
         )}
 
         <div className="ml-auto flex items-center gap-3">
-          <ThemeToggle className="inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave" />
+          <ThemeToggle className="inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-sala-campo dark:bg-sala-tarjeta text-texto shadow-sm hover:bg-principal-suave" />
         </div>
       </header>
 
@@ -692,6 +812,7 @@ export function Sala() {
         centro(
           <p role="status" className="tarjeta w-full max-w-md">
             Conectando… Cargando tu sala…
+            <EsperaServidor activo={cargando} className="mt-2" />
           </p>,
         )
       ) : error ? (
@@ -729,7 +850,7 @@ export function Sala() {
               {/* Tarjeta de los cuadros de video, con la barra de controles flotando abajo. */}
               <div className="relative flex min-w-0 flex-none lg:min-h-0 lg:flex-1">
                 <div
-                  className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-20 ${
+                  className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-sala-tarjeta p-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 sm:p-3 lg:pb-24 ${
                     // sitio para las flechas de página; con alguien en grande hay menos personas por página
                     personas.length > (hayDestacada ? 4 : 6) ? "max-lg:pb-[5.75rem]" : ""
                   }`}
@@ -758,25 +879,10 @@ export function Sala() {
                     reacciones={participacion.reacciones}
                   />
                   </div>
-                  {/* Estado vacío (US-09): solo estás tú. */}
-                  {mostrarInvitacion && (
-                    <div className={`mt-2 flex shrink-0 items-center gap-3 self-center rounded-2xl bg-sala-tarjeta px-4 py-2 lg:absolute lg:left-1/2 lg:z-[9] lg:mt-0 lg:w-max lg:max-w-[calc(100%-10rem)] lg:-translate-x-1/2 lg:bottom-36 text-xs shadow-[0_10px_34px_rgba(80,50,160,0.2)] dark:ring-1 dark:ring-white/10 sm:text-sm`}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.01" />
-                      </svg>
-                      <span>
-                        Aún no hay nadie más. Comparte el ID <b className="font-mono">{sala.id}</b> para invitar.
-                      </span>
-                      <button type="button" onClick={() => void copiar()} className="hidden min-h-9 shrink-0 rounded-xl bg-principal-suave px-3 font-bold text-enlace hover:bg-principal hover:text-white lg:inline-block">
-                        Copiar ID
-                      </button>
-                      {botonCerrar("Cerrar la invitación", () => setInvitacionCerrada(true))}
-                    </div>
-                  )}
                   <SonidoRemoto remotos={videollamada.remotos} silenciado={silenciado} volumenes={volumenes} />
                 </div>
 
-                <div className="absolute inset-x-0 hidden flex-col items-center bottom-5 lg:flex">
+                <div className="absolute inset-x-0 hidden flex-col items-center bottom-[7px] lg:flex">
                   {barraControles}
                 </div>
               </div>
@@ -848,6 +954,9 @@ export function Sala() {
                           historial={historial}
                           personas={personas}
                           miUid={miUid}
+                          fijado={mensajeFijado}
+                          soyAnfitrion={sala.esAdministrador === true}
+                          alFijar={(mensajeId) => void fijarMensaje(mensajeId)}
                         />
                       )}
                     </div>
@@ -866,8 +975,32 @@ export function Sala() {
                             <PanelModeracion
                               moderacion={moderacion}
                               alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)}
+                              alCambiarEspera={(activa) => void cambiarEspera(activa)}
                               alReadmitir={(uid) => void participacion.enviar("anfitrion:readmitir", { uid }).then((pudo) => pudo && enfocarControl())}
                             />
+                          )
+                        }
+                        pie={
+                          mostrarInvitacion && (
+                            <div role="status" className="space-y-2 rounded-xl bg-sala-campo p-3 text-sm">
+                              <p>Aún no hay nadie más. Toca el ID para copiarlo y compártelo para invitar.</p>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void copiar()}
+                                  aria-label={`Copiar ID de la sala: ${sala.id}`}
+                                  title="Copiar ID"
+                                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace hover:bg-principal hover:text-white"
+                                >
+                                  <span className="font-mono tracking-wide"><span aria-hidden="true" className="font-sans">ID:</span> {sala.id}</span>
+                                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <rect x="9" y="9" width="11" height="11" rx="2" />
+                                    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+                                  </svg>
+                                </button>
+                                <BotonCopiarEnlace etiqueta="Copiar enlace de la sala" alPulsar={() => void copiarEnlace()} />
+                              </div>
+                            </div>
                           )
                         }
                         manos={manos}
@@ -927,7 +1060,26 @@ export function Sala() {
               alConfirmar={() => participacion.enviar("anfitrion:expulsar", { uid: porExpulsar.uid })}
             />
           )}
-          {ventana === "dispositivos" && <ModalDispositivos medios={medios} iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
+          {ventana === "dispositivos" && <ModalDispositivos
+              medios={medios}
+              iniciadorRef={iniciadorRef}
+              alCerrar={() => setVentana(null)}
+              alPermitir={() => {
+                setVentana(null);
+                activarMedios();
+              }}
+            />}
+          {eligiendoPantalla && (
+            <ModalElegirPantalla
+              iniciadorRef={iniciadorRef}
+              alCerrar={() => setEligiendoPantalla(false)}
+              alContinuar={() => {
+                sessionStorage.setItem("pantallaExplicada", "1");
+                setEligiendoPantalla(false);
+                void videollamada.compartirPantalla();
+              }}
+            />
+          )}
           {ventana === "atajos" && <ModalAtajos iniciadorRef={iniciadorRef} alCerrar={() => setVentana(null)} />}
 
           {eliminando && (
@@ -935,7 +1087,12 @@ export function Sala() {
               sala={sala}
               iniciadorRef={iniciadorRef}
               alCerrar={() => setEliminando(false)}
-              alEliminada={() => navegar("/salas", { replace: true, state: { aviso: `Sala «${sala.nombre}» eliminada` } })}
+              alEliminada={(alcance) =>
+                navegar("/salas", {
+                  replace: true,
+                  state: { aviso: alcance === "mi" ? `Sala «${sala.nombre}» oculta de tu lista. Su chat se conserva.` : `Sala «${sala.nombre}» eliminada` },
+                })
+              }
             />
           )}
 

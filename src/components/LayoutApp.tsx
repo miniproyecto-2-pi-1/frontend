@@ -49,7 +49,6 @@ export function LayoutApp() {
                 <ul className="flex flex-col gap-1">
                   {[
                     { a: "/salas", texto: "Mis salas" },
-                    { a: "/perfil", texto: "Perfil" },
                     { a: "/ayuda", texto: "Ayuda" },
                   ].map((e) => (
                     <li key={e.a}>

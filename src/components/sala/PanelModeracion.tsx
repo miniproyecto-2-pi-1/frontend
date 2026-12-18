@@ -18,24 +18,47 @@ export function BotonesEntrada({ persona, alResponder }: { persona: Persona; alR
   );
 }
 
-// Arriba de la lista de participantes, solo para el anfitrión: quién espera entrar y a quién sacó de la sala.
+// Arriba de la lista de participantes, solo para el anfitrión: la sala de espera (activarla o quitarla), quién espera
+// entrar y a quién sacó de la sala.
 export function PanelModeracion({
   moderacion,
   alResponder,
   alReadmitir,
+  alCambiarEspera,
 }: {
   moderacion: EstadoModeracion;
   alResponder: (uid: string, aceptar: boolean) => void;
   alReadmitir: (uid: string) => void;
+  alCambiarEspera: (activa: boolean) => void;
 }) {
   const grupos = [
     { titulo: "Esperando entrar", personas: moderacion.esperando },
     { titulo: "Fuera de la sala", personas: moderacion.expulsados },
   ].filter((g) => g.personas.length > 0);
-  if (grupos.length === 0) return null;
 
   return (
-    <div className="mb-3 space-y-3 rounded-xl bg-sala-campo p-3">
+    <div id="moderacion-sala" className="mb-3 space-y-3 rounded-xl bg-sala-campo p-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p id="etiqueta-espera" className="text-sm font-bold">
+            Sala de espera
+          </p>
+          <p id="ayuda-espera" className="text-xs text-suave">
+            {moderacion.salaEspera ? "Tú aceptas quién entra." : "Todos entran directo con el código."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={moderacion.salaEspera}
+          aria-labelledby="etiqueta-espera"
+          aria-describedby="ayuda-espera"
+          onClick={() => alCambiarEspera(!moderacion.salaEspera)}
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${moderacion.salaEspera ? "bg-principal" : "bg-borde"}`}
+        >
+          <span aria-hidden="true" className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${moderacion.salaEspera ? "translate-x-6" : "translate-x-1"}`} />
+        </button>
+      </div>
       {grupos.map(({ titulo, personas }) => (
         <section key={titulo}>
           <h2 className="mb-1 text-xs font-bold uppercase tracking-wider text-suave">

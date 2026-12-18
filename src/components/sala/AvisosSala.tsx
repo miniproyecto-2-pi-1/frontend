@@ -28,20 +28,24 @@ const COLORES = {
 type TipoVisible = keyof typeof ICONOS;
 type AvisoVisible = AvisoPresencia & { tipo: TipoVisible };
 
-function Icono({ tipo }: { tipo: TipoVisible }) {
+function Icono({ tipo, clase = "" }: { tipo: TipoVisible; clase?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-[18px] shrink-0 ${clase}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       {ICONOS[tipo]}
     </svg>
   );
 }
 
-const COLORES_FIJO = { error: "bg-error-fondo text-error", principal: "bg-principal text-white", info: "bg-principal-suave text-enlace" };
+const COLORES_FIJO = { error: "bg-error-fondo text-error", principal: "bg-principal text-white", info: "bg-principal-suave text-enlace",
+  // Color normal (como una tarjeta); el aviso se distingue por el ícono, que puede llevar su propio color.
+  neutro: "bg-sala-tarjeta text-texto shadow-sm dark:ring-1 dark:ring-borde",
+};
 
 // Aviso que se queda mientras dure la situación. En celular el botón pasa abajo si no cabe, y la X sigue junto al texto.
 export function AvisoFijo({
   color,
   icono,
+  iconoClase,
   anunciar = false,
   accion,
   cerrar,
@@ -49,6 +53,7 @@ export function AvisoFijo({
 }: {
   color: keyof typeof COLORES_FIJO;
   icono: TipoVisible;
+  iconoClase?: string; // color propio del ícono, por ejemplo «text-error»
   anunciar?: boolean; // false si ese mismo hecho ya lo anuncia un aviso temporal: no se lee dos veces
   accion?: ReactNode;
   cerrar?: ReactNode;
@@ -58,9 +63,12 @@ export function AvisoFijo({
     <div
       data-aviso
       role={anunciar ? "status" : undefined}
-      className={`flex w-full max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-2 text-xs font-semibold sm:w-fit sm:flex-nowrap sm:px-4 sm:text-sm ${COLORES_FIJO[color]}`}
+      className={`flex w-full max-w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 font-semibold sm:w-fit sm:flex-nowrap ${
+        // El neutro es compacto, como el aviso de Participantes; los demás conservan su tamaño.
+        color === "neutro" ? "rounded-xl px-3 py-1.5 text-xs" : "rounded-2xl px-3 py-2 text-xs sm:px-4 sm:text-sm"
+      } ${COLORES_FIJO[color]}`}
     >
-      <Icono tipo={icono} />
+      <Icono tipo={icono} clase={iconoClase} />
       <span className="min-w-0 flex-1 basis-0 [overflow-wrap:anywhere] sm:flex-initial sm:basis-auto">{children}</span>
       {accion && <span className={`shrink-0 ${cerrar ? "max-sm:order-last max-sm:basis-full" : ""}`}>{accion}</span>}
       {cerrar}
