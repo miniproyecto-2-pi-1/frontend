@@ -9,7 +9,7 @@ import { ModalAccesible } from "../components/ModalAccesible";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { useTitulo } from "../hooks/useTitulo";
-import { tieneEspaciosSobrantes, validarCodigoSala } from "../validacionSala";
+import { formatearCodigoSala, tieneEspaciosSobrantes, validarCodigoSala } from "../validacionSala";
 
 export type SalaPropia = {
   id: string;
@@ -393,7 +393,7 @@ export function MisSalas() {
               aria-invalid={errorCodigo ? true : undefined}
               aria-describedby="codigo-sala-ayuda"
               onChange={(e) => {
-                setCodigo(e.target.value);
+                setCodigo(formatearCodigoSala(e.target.value));
                 setErrorCodigo("");
               }}
             />
@@ -424,7 +424,7 @@ export function MisSalas() {
             >
               {tieneEspaciosSobrantes(codigo)
                 ? "Quitamos los espacios al inicio y al final del código."
-                : "Te lo comparte quien creó la sala."}
+                : "Te lo comparte quien creó la sala. El guion se pone solo."}
             </p>
           )}
         </form>
