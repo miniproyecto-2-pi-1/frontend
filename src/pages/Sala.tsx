@@ -17,7 +17,7 @@ import { ModalExpulsar } from "../components/sala/ModalExpulsar";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { VentanaPedirPermiso, VentanaPermisoDenegado } from "../components/sala/PermisosMedios";
 import { MosaicoPersonas } from "../components/sala/MosaicoPersonas";
-import { BotonesEntrada, PanelModeracion } from "../components/sala/PanelModeracion";
+import { PanelModeracion } from "../components/sala/PanelModeracion";
 import { PanelChat } from "../components/sala/PanelChat";
 import { SonidoRemoto } from "../components/sala/SonidoRemoto";
 import { ATAJOS, useAtajos } from "../hooks/useAtajos";
@@ -161,6 +161,24 @@ export function Sala() {
     medios.reiniciar();
     setVentana(null);
   }, [fuera]);
+
+  // La sala de espera se activa y se quita desde Participantes.
+  async function cambiarEspera(activa: boolean) {
+    if (await participacion.enviar("anfitrion:sala-espera", { activa })) {
+      avisar(activa ? "Sala de espera activada: tú aceptas quién entra" : "Sala de espera desactivada");
+    }
+  }
+
+  // El aviso «alguien está por entrar» lleva a Participantes, donde se acepta o se rechaza.
+  function irAQuienEspera() {
+    setPestana("personas");
+    // La pestaña tarda un instante en verse: el foco va al primer «Aceptar», para admitir con el teclado.
+    setTimeout(() => {
+      const aceptar = document.querySelector<HTMLButtonElement>('#panel-personas button[aria-label^="Aceptar a"]');
+      (aceptar ?? botonPersonas.current)?.focus();
+      document.getElementById("moderacion-sala")?.scrollIntoView({ block: "nearest" });
+    }, 80);
+  }
 
   async function responderEntrada(uid: string, aceptar: boolean) {
     if (await participacion.enviar("anfitrion:admitir", { uid, aceptar })) enfocarControl();
@@ -467,9 +485,17 @@ export function Sala() {
         <AvisoFijo
           color="info"
           icono="anfitrion"
-          accion={<BotonesEntrada persona={moderacion.esperando[0]} alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)} />}
+          accion={
+            <button
+              type="button"
+              onClick={irAQuienEspera}
+              className="min-h-8 rounded-xl bg-sala-tarjeta px-3 font-bold text-enlace hover:bg-principal-suave"
+            >
+              Ver en Participantes
+            </button>
+          }
         >
-          <b>{moderacion.esperando[0].username}</b> quiere entrar
+          <b>{moderacion.esperando[0].username}</b> está por entrar
           {moderacion.esperando.length > 1 && ` · y ${moderacion.esperando.length - 1} más`}
         </AvisoFijo>
       )}
@@ -617,21 +643,6 @@ export function Sala() {
                 <MenuAcciones
                   etiqueta={`Más acciones de la sala ${sala.nombre}`}
                   acciones={[
-                    ...(moderacion
-                      ? [
-                          {
-                            texto: moderacion.salaEspera ? "Quitar sala de espera" : "Activar sala de espera",
-                            icono: "espera" as const,
-                            alElegir: async (boton: HTMLButtonElement | null) => {
-                              boton?.focus();
-                              const activa = !moderacion.salaEspera;
-                              if (await participacion.enviar("anfitrion:sala-espera", { activa })) {
-                                avisar(activa ? "Sala de espera activada: tú aceptas quién entra" : "Sala de espera desactivada");
-                              }
-                            },
-                          },
-                        ]
-                      : []),
                     {
                       texto: "Editar sala",
                       icono: "editar",
@@ -866,6 +877,7 @@ export function Sala() {
                             <PanelModeracion
                               moderacion={moderacion}
                               alResponder={(uid, aceptar) => void responderEntrada(uid, aceptar)}
+                              alCambiarEspera={(activa) => void cambiarEspera(activa)}
                               alReadmitir={(uid) => void participacion.enviar("anfitrion:readmitir", { uid }).then((pudo) => pudo && enfocarControl())}
                             />
                           )

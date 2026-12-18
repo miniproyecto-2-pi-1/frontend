@@ -127,8 +127,9 @@ test.describe.serial("Participar y moderar", () => {
   test("7. con sala de espera, la anfitriona decide quién entra", async () => {
     await c.pagina.getByRole("link", { name: "Salir de la sala" }).click();
     await c.pagina.waitForURL("**/salas");
-    await a.pagina.getByRole("button", { name: /^Más acciones de la sala/ }).click();
-    await a.pagina.getByRole("button", { name: "Activar sala de espera" }).click();
+    // La sala de espera se activa en Participantes, no en el menú de la sala.
+    await a.pagina.getByRole("tab", { name: /^Participantes/ }).click();
+    await a.pagina.getByRole("switch", { name: "Sala de espera" }).click();
     await expect(aviso(a, /Sala de espera activada/)).toBeVisible();
 
     // C ya había estado adentro, pero al salir antes de activarla no quedó admitido: espera.
@@ -137,6 +138,9 @@ test.describe.serial("Participar y moderar", () => {
     await expect(c.pagina.getByRole("button", { name: "Permitir cámara y micrófono" })).toHaveCount(0);
     await expect(anuncio(a, `${c.username} quiere entrar a la sala`)).toHaveCount(1);
     await expect(b.pagina.getByRole("button", { name: `Aceptar a ${c.username}` })).toHaveCount(0);
+    // El aviso de la anfitriona lleva a Participantes, donde está Aceptar y Rechazar.
+    await a.pagina.getByRole("button", { name: "Ver en Participantes" }).click();
+    await expect(a.pagina.getByRole("button", { name: `Aceptar a ${c.username}` })).toBeFocused();
 
     await a.pagina.getByRole("button", { name: `Rechazar a ${c.username}` }).first().click();
     await expect(c.pagina.getByRole("heading", { name: "El anfitrión no aceptó tu entrada" })).toBeVisible();
