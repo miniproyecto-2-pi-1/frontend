@@ -66,7 +66,7 @@ function Etiquetado({ texto, className = "", children }: { texto: string; classN
   );
 }
 
-// Solo el ícono de enlace, junto a «Copiar ID». El nombre aparece en un aviso al acercar el mouse o enfocar con el teclado
+// Solo el ícono de enlace, junto al botón del ID. El nombre aparece en un aviso al acercar el mouse o enfocar con el teclado
 // (y lo lee el lector de pantalla por aria-label).
 function BotonCopiarEnlace({ etiqueta, alPulsar }: { etiqueta: string; alPulsar: () => void }) {
   return (
@@ -774,19 +774,19 @@ export function Sala() {
 
             <EstadoConexionSala estado={tiempoReal.estado} unida={tiempoReal.entrada !== null} />
 
-            <span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-sala-tarjeta py-1 pl-3.5 pr-1 text-xs font-semibold shadow-sm">
-              <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-2xl bg-sala-tarjeta p-1 text-xs font-semibold shadow-sm">
               <button
                 type="button"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
-                aria-label={`Copiar ID de la sala ${sala.nombre}`}
+                className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white"
+                aria-label={`Copiar ID de la sala ${sala.nombre}: ${sala.id}`}
+                title="Copiar ID"
                 onClick={() => void copiar()}
               >
                 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="9" y="9" width="11" height="11" rx="2" />
                   <path d="M5 15V6a2 2 0 0 1 2-2h9" />
                 </svg>
-                Copiar ID
+                <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
               </button>
               <BotonCopiarEnlace etiqueta={`Copiar enlace de la sala ${sala.nombre}`} alPulsar={() => void copiarEnlace()} />
             </span>
@@ -982,12 +982,20 @@ export function Sala() {
                         pie={
                           mostrarInvitacion && (
                             <div role="status" className="mx-1 mt-2 space-y-2 rounded-xl bg-sala-campo p-3 text-sm">
-                              <p>
-                                Aún no hay nadie más. Comparte el ID <b className="font-mono">{sala.id}</b> para invitar.
-                              </p>
+                              <p>Aún no hay nadie más. Toca el ID para copiarlo y compártelo para invitar.</p>
                               <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => void copiar()} className="min-h-9 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace hover:bg-principal hover:text-white">
-                                  Copiar ID
+                                <button
+                                  type="button"
+                                  onClick={() => void copiar()}
+                                  aria-label={`Copiar ID de la sala: ${sala.id}`}
+                                  title="Copiar ID"
+                                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace hover:bg-principal hover:text-white"
+                                >
+                                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <rect x="9" y="9" width="11" height="11" rx="2" />
+                                    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+                                  </svg>
+                                  <span className="font-mono tracking-wide">{sala.id}</span>
                                 </button>
                                 <BotonCopiarEnlace etiqueta="Copiar enlace de la sala" alPulsar={() => void copiarEnlace()} />
                               </div>
