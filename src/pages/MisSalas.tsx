@@ -537,7 +537,7 @@ export function MisSalas() {
                       etiqueta={`Más acciones de la sala ${sala.nombre}`}
                       acciones={[
                         {
-                          texto: "Editar sala",
+                          texto: "Cambiar nombre de sala",
                           icono: "editar",
                           alElegir: (boton) =>
                             abrirAccion("editar", sala, boton),

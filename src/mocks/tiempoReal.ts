@@ -19,7 +19,7 @@ import { usuarioMock } from "./usuario";
 //   salonMock.mano("Ana") / salonMock.mano("Ana", false) → Ana levanta o baja la mano.
 //   salonMock.reacciona("Ana", "👏")    → Ana reacciona.
 //   salonMock.espera("Luis")            → Luis pide entrar (solo se ve si eres el anfitrión).
-//   salonMock.orden("silenciado")       → el anfitrión apagó tu micrófono («pantalla-detenida»: detuvo tu pantalla).
+//   salonMock.orden("silenciado")       → el anfitrión apagó tu micrófono («pantalla-detenida»: detuvo tu pantalla; «camara-apagada»: apagó tu cámara).
 //   salonMock.entrada("expulsado")      → te sacaron. También «espera», «rechazada» y «dentro».
 // Para llegar a una sala con sala de espera: localStorage.setItem("mockEntrada", "espera") (y removeItem para quitarlo).
 //

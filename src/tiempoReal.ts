@@ -21,7 +21,7 @@ import type { Mensaje, ParVideo, Persona } from "./tipos";
 // sala de espera (EN_ESPERA) o si el anfitrión sacó a la persona (EXPULSADO).
 //   ENVÍA  «mano:estado», «reaccion» y, solo el anfitrión, «anfitrion:*» (ver EventoSala).
 //   RECIBE «manos», «reaccion», «moderacion:estado» (solo el anfitrión), «espera:resuelta», «expulsado»,
-//          «anfitrion:silenciado» y «anfitrion:pantalla-detenida».
+//          «anfitrion:silenciado», «anfitrion:pantalla-detenida» y «anfitrion:camara-apagada».
 //
 // Videollamada (TS-03). Contrato: backend-realtime/docs/senalizacion-webrtc.md. El navegador ENVÍA, con acuse:
 //   «webrtc:entrar» { roomId, camara, microfono } → { ok, iceServers, pares } (pares = los que ya estaban).
@@ -44,6 +44,7 @@ export type EventoSala =
   | "reaccion" // { emoji }
   | "anfitrion:silenciar" // { uid }
   | "anfitrion:detener-pantalla" // { uid }
+  | "anfitrion:apagar-camara" // { uid }
   | "anfitrion:bajar-mano" // { uid }
   | "anfitrion:expulsar" // { uid }
   | "anfitrion:readmitir" // { uid }
@@ -63,7 +64,7 @@ export interface EstadoModeracion {
 }
 
 // Lo que el anfitrión le hizo a mi micrófono o a mi pantalla.
-export type OrdenAnfitrion = "silenciado" | "pantalla-detenida";
+export type OrdenAnfitrion = "silenciado" | "pantalla-detenida" | "camara-apagada";
 
 // Acuse de «webrtc:entrar».
 export interface EntradaVideollamada {
@@ -320,6 +321,7 @@ function crearClienteReal(): ClienteSala {
   });
   socket.on("anfitrion:silenciado", () => ordenes.avisar("silenciado"));
   socket.on("anfitrion:pantalla-detenida", () => ordenes.avisar("pantalla-detenida"));
+  socket.on("anfitrion:camara-apagada", () => ordenes.avisar("camara-apagada"));
 
   // Videollamada (TS-03).
   socket.on("webrtc:par-entro", (datos: unknown) => {

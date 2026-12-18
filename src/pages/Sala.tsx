@@ -160,6 +160,12 @@ export function Sala() {
   alRecibirOrden.current = (orden) => {
     if (orden === "silenciado") {
       if (medios.silenciar()) participacion.avisar("El anfitrión apagó tu micrófono. Puedes volver a encenderlo.", "anfitrion");
+    } else if (orden === "camara-apagada") {
+      // Solo se apaga: nadie puede encender la cámara de otra persona.
+      if (medios.camara) {
+        void medios.alternarCamara();
+        participacion.avisar("El anfitrión apagó tu cámara. Puedes volver a encenderla.", "anfitrion");
+      }
     } else {
       videollamada.dejarPantalla();
       participacion.avisar("El anfitrión detuvo tu pantalla compartida.", "anfitrion");
@@ -405,6 +411,11 @@ export function Sala() {
         {estado.medios?.microfono && (
           <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:silenciar", { uid })}>
             Apagar su micrófono
+          </button>
+        )}
+        {estado.medios?.camara && (
+          <button type="button" className={CLASE_ACCION} onClick={() => void participacion.enviar("anfitrion:apagar-camara", { uid })}>
+            Apagar su cámara
           </button>
         )}
         {estado.presentando && (
@@ -681,7 +692,7 @@ export function Sala() {
                   etiqueta={`Más acciones de la sala ${sala.nombre}`}
                   acciones={[
                     {
-                      texto: "Editar sala",
+                      texto: "Cambiar nombre de sala",
                       icono: "editar",
                       alElegir: (boton) => {
                         iniciadorRef.current = boton;
@@ -699,6 +710,19 @@ export function Sala() {
                     },
                   ]}
                 />
+              )}
+              {/* Visible a simple vista para el anfitrión (en pantallas chicas queda en el menú ⋮). */}
+              {sala.esAdministrador !== false && (
+                <button
+                  type="button"
+                  className="ml-1 hidden min-h-9 items-center rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white lg:inline-flex"
+                  onClick={(e) => {
+                    iniciadorRef.current = e.currentTarget;
+                    setEditando(true);
+                  }}
+                >
+                  Cambiar nombre
+                </button>
               )}
             </div>
 
