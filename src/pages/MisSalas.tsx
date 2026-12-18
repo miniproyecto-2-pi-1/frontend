@@ -599,7 +599,7 @@ export function MisSalas() {
       {modal && (
         <ModalAccesible
           titulo="Nueva sala"
-          descripcion="Ponle un nombre para que tu grupo la reconozca."
+          descripcion="Escribe un nombre para que tu grupo la reconozca."
           alCerrar={cerrarModal}
           ocupado={creando}
           iniciadorRef={abrirRef}
