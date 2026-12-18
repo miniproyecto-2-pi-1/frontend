@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiError, apiFetch } from "../api";
 import { auth } from "../firebase";
 import { Avatar } from "../components/Avatar";
@@ -124,6 +124,9 @@ export function Perfil() {
   const [errores, setErrores] = useState<Errores>({});
   const [exito, setExito] = useState("");
   const [guardando, setGuardando] = useState(false);
+  // Primero se ven los datos; para cambiarlos se pulsa «Editar».
+  const [editando, setEditando] = useState(false);
+  const editarRef = useRef<HTMLButtonElement>(null);
 
   const [modal, setModal] = useState(false);
   const [eliminando, setEliminando] = useState(false);
@@ -172,6 +175,8 @@ export function Perfil() {
     setDatos(desdeUsuario(usuario));
     setErrores({});
     setExito("");
+    setEditando(false);
+    requestAnimationFrame(() => editarRef.current?.focus());
   }
 
   async function guardar(e: FormEvent) {
@@ -225,6 +230,8 @@ export function Perfil() {
       perfilListo(actualizado);
       setDatos(desdeUsuario(actualizado));
       setExito("Cambios guardados.");
+      setEditando(false);
+      requestAnimationFrame(() => editarRef.current?.focus());
     } catch (error) {
       setErrores(erroresServidor(error));
 
@@ -296,9 +303,12 @@ export function Perfil() {
 
   return (
     <div className="mx-auto w-full max-w-xl">
+      <Link to="/salas" className="mb-3 inline-flex min-h-11 items-center gap-1.5 font-bold text-enlace">
+        <span aria-hidden="true">←</span> Mis salas
+      </Link>
       <h1 className="text-3xl font-bold">Mi perfil</h1>
       <p className="mb-5 text-suave">
-        Revisa y actualiza tus datos.
+        {editando ? "Cambia lo que necesites y guarda." : "Estos son tus datos."}
       </p>
 
       {exito && (
@@ -320,7 +330,41 @@ export function Perfil() {
         </p>
       )}
 
+      {!editando && (
+        <section aria-label="Tus datos" className="tarjeta space-y-4 p-4 sm:p-6">
+          <div className="flex items-center gap-4">
+            <Avatar nombre={`${datos.nombres} ${datos.apellidos}`} color={datos.avatar} tam={56} />
+            <p className="min-w-0 break-words text-xl font-bold">{datos.nombres} {datos.apellidos}</p>
+          </div>
+
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <dt className="text-sm text-suave">Nombre de usuario</dt>
+              <dd className="break-words font-semibold">{datos.username}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-suave">Correo electrónico</dt>
+              <dd className="break-words font-semibold">{datos.correo}</dd>
+            </div>
+          </dl>
+
+          <button
+            ref={editarRef}
+            type="button"
+            className="btn-principal"
+            onClick={() => {
+              setExito("");
+              setEditando(true);
+              requestAnimationFrame(() => document.getElementById("perfil-nombres")?.focus());
+            }}
+          >
+            Editar
+          </button>
+        </section>
+      )}
+
       <form
+        hidden={!editando}
         ref={formularioRef}
         noValidate
         onSubmit={(e) => void guardar(e)}
