@@ -9,6 +9,7 @@ import { ModalAccesible } from "../components/ModalAccesible";
 import { ModalEditarSala } from "../components/sala/ModalEditarSala";
 import { ModalEliminarSala } from "../components/sala/ModalEliminarSala";
 import { useTitulo } from "../hooks/useTitulo";
+import type { MensajeFijado } from "../tipos";
 import { EsperaServidor } from "../components/EsperaServidor";
 import { enlaceDeSala, formatearCodigoSala, tieneEspaciosSobrantes, validarCodigoSala } from "../validacionSala";
 
@@ -18,6 +19,7 @@ export type SalaPropia = {
   creadaEn?: string;
   esAdministrador?: boolean;
   anfitrionUid?: string;
+  mensajeFijado?: MensajeFijado;
 };
 
 const MAX_NOMBRE = 50;

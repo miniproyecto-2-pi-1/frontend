@@ -1,3 +1,4 @@
+import type { MensajeFijado } from "../tipos";
 import type { ClienteSala, EntradaSala, EstadoConexion, EstadoMediosRemoto, EstadoModeracion, EstadoPantallaRemoto, OrdenAnfitrion, Reaccion, SenalRecibida } from "../tiempoReal";
 import { MAXIMO_MENSAJE, type Mensaje, type ParVideo, type Persona } from "../tipos";
 import { crearParticipanteVideo, type ParticipanteVideo } from "./participanteVideo";
@@ -117,6 +118,8 @@ export function crearClienteMock(): ClienteSala {
   };
   const avisarPresencia = () => presencia.forEach((oyente) => oyente([YO, ...otras]));
   const persona = (username: string): Persona => CONOCIDAS.find((p) => p.username === username) ?? { uid: `mock-${username}`, username, avatar: 4 };
+  let fijado: MensajeFijado | null = null;
+  const fijadoOyentes = new Set<(m: MensajeFijado | null) => void>();
   const nuevoId = () => `mock-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   setTimeout(() => cambiarEstado("conectado"), 300);
@@ -243,6 +246,11 @@ export function crearClienteMock(): ClienteSala {
       eliminada.add(oyente);
       return () => void eliminada.delete(oyente);
     },
+    alMensajeFijado(oyente) {
+      fijadoOyentes.add(oyente);
+      oyente(fijado);
+      return () => void fijadoOyentes.delete(oyente);
+    },
     alSalaActualizada(oyente) {
       actualizada.add(oyente);
       return () => void actualizada.delete(oyente);
@@ -255,10 +263,16 @@ export function crearClienteMock(): ClienteSala {
     alReunida: () => () => undefined, // el simulador no se cae
     async enviarAccion(_roomId, evento, datos) {
       await esperar(100);
-      const { uid = "", levantada, emoji = "", activa, aceptar } = (datos ?? {}) as { uid?: string; levantada?: boolean; emoji?: string; activa?: boolean; aceptar?: boolean };
+      const { uid = "", levantada, emoji = "", activa, aceptar, mensajeId } = (datos ?? {}) as { uid?: string; levantada?: boolean; emoji?: string; activa?: boolean; aceptar?: boolean; mensajeId?: string };
       if (evento === "mano:estado") return cambiarMano(YO.uid, levantada === true);
       if (evento === "reaccion") return reacciones.forEach((oyente) => oyente({ uid: YO.uid, username: YO.username, emoji }));
       if (!soyAnfitrion(sala)) throw new Error("Solo el anfitrión puede hacer esto.");
+      if (evento === "anfitrion:fijar-mensaje") {
+        const original = mensajeId ? buscarMensaje(sala, mensajeId) : undefined;
+        if (mensajeId && !original) throw new Error("Ese mensaje ya no existe.");
+        fijado = original ? { id: original.id, uid: original.uid, username: original.username, texto: original.texto.slice(0, 120), creadoEn: original.creadoEn } : null;
+        return fijadoOyentes.forEach((oyente) => oyente(fijado));
+      }
       const otra = [...otras, ...moderacion.esperando].find((p) => p.uid === uid);
       if (evento === "anfitrion:sala-espera") return cambiarModeracion({ salaEspera: activa === true });
       if (evento === "anfitrion:readmitir") return cambiarModeracion({ expulsados: moderacion.expulsados.filter((p) => p.uid !== uid) });

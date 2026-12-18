@@ -4,7 +4,7 @@ import { buscarCoincidencias } from "../../utils/busqueda";
 import { Resaltado } from "./Resaltado";
 import type { ClienteSala, EstadoConexion } from "../../tiempoReal";
 import type { HistorialSala } from "../../hooks/useHistorialSala";
-import { MAXIMO_MENSAJE, type CitaMensaje, type Mensaje, type Persona } from "../../tipos";
+import { MAXIMO_MENSAJE, type CitaMensaje, type Mensaje, type MensajeFijado, type Persona } from "../../tipos";
 import { etiquetaDia, horaCorta } from "../../utils/hora";
 
 interface Props {
@@ -17,6 +17,10 @@ interface Props {
   personas: Persona[];
   // uid de la persona que está usando la pantalla: sus mensajes se distinguen.
   miUid: string;
+  // Mensaje fijado arriba del chat. Solo el anfitrión puede fijar y quitar (null = quitar).
+  fijado: MensajeFijado | null;
+  soyAnfitrion: boolean;
+  alFijar: (mensajeId: string | null) => void;
 }
 
 // Un mismo color por persona: el del avatar que eligió, o uno estable sacado de su uid.
@@ -28,7 +32,7 @@ function colorDe(uid: string, personas: Persona[]): number {
   return n;
 }
 
-export function PanelChat({ cliente, roomId, estado, mensajes, historial, personas, miUid }: Props) {
+export function PanelChat({ cliente, roomId, estado, mensajes, historial, personas, miUid, fijado, soyAnfitrion, alFijar }: Props) {
   const contenedor = useRef<HTMLDivElement>(null);
   const escritura = useRef<HTMLTextAreaElement>(null);
   const [texto, setTexto] = useState("");
@@ -230,6 +234,17 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
       >
         Responder
       </button>
+      {soyAnfitrion && (
+        <button
+          type="button"
+          aria-label={`Fijar el mensaje de ${m.uid === miUid ? "ti" : m.username}`}
+          aria-pressed={fijado?.id === m.id}
+          onClick={() => alFijar(fijado?.id === m.id ? null : m.id)}
+          className="min-h-8 rounded-lg px-2 text-xs font-bold text-enlace hover:bg-principal-suave"
+        >
+          {fijado?.id === m.id ? "Quitar fijado" : "Fijar"}
+        </button>
+      )}
     </div>
   );
 
@@ -242,6 +257,33 @@ export function PanelChat({ cliente, roomId, estado, mensajes, historial, person
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* Mensaje fijado por el anfitrión: siempre a la vista, arriba. Al tocarlo, la lista va al mensaje original. */}
+      {fijado && (
+        <section aria-label="Mensaje fijado" className="mx-3.5 mb-2 flex shrink-0 items-start gap-1 rounded-xl border-l-4 border-principal bg-principal-suave py-1 pl-3 pr-1">
+          <button type="button" onClick={() => irAlOriginal(fijado.id)} className="min-w-0 flex-1 py-1 text-left text-xs">
+            <span className="flex items-center gap-1 font-bold text-enlace">
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 17v5M9 3h6l-1 7 3 3H7l3-3Z" />
+              </svg>
+              Fijado · {fijado.uid === miUid ? "Tú" : fijado.username}
+            </span>
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">{fijado.texto}</span>
+          </button>
+          {soyAnfitrion && (
+            <button
+              type="button"
+              aria-label="Quitar el mensaje fijado"
+              onClick={() => alFijar(null)}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-suave hover:bg-white/60"
+            >
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </section>
+      )}
+
       {/* Buscador del chat: siempre visible. Con texto aparecen el contador y las flechas para recorrer las coincidencias. */}
       <div id="busqueda-chat" className="flex shrink-0 items-center px-3.5 pb-2 pt-1">
         <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[14px] bg-sala-campo pl-3 pr-1 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-enlace">

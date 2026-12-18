@@ -2,7 +2,7 @@ import { io, type Socket } from "socket.io-client";
 import { REALTIME_URL } from "./config";
 import { esperarConexion } from "./esperarConexion";
 import { auth } from "./firebase";
-import type { Mensaje, ParVideo, Persona } from "./tipos";
+import type { Mensaje, MensajeFijado, ParVideo, Persona } from "./tipos";
 
 // Cliente del servidor de tiempo real (backend-realtime, Socket.IO).
 //
@@ -16,6 +16,7 @@ import type { Mensaje, ParVideo, Persona } from "./tipos";
 //   «mensaje»          { id, uid, username, texto, creadoEn, respondeA? }
 //   «sala-eliminada»   { roomId }             → la sala fue eliminada o ya no existe al reingresar.
 //   «sala-actualizada» { roomId, nombre }     → cambió el nombre guardado en Firestore.
+//   «mensaje-fijado»   { roomId, mensaje }    → el anfitrión fijó un mensaje (o lo quitó: mensaje = null). También al entrar.
 //
 // Participar y moderar. Contrato: README de backend-realtime. «unirse» puede responder { ok: false, codigo } si hay
 // sala de espera (EN_ESPERA) o si el anfitrión sacó a la persona (EXPULSADO).
@@ -43,6 +44,7 @@ export type EventoSala =
   | "mano:estado" // { levantada }
   | "reaccion" // { emoji }
   | "anfitrion:silenciar" // { uid }
+  | "anfitrion:fijar-mensaje" // { mensajeId? } (sin mensajeId se quita el fijado)
   | "anfitrion:detener-pantalla" // { uid }
   | "anfitrion:apagar-camara" // { uid }
   | "anfitrion:bajar-mano" // { uid }
@@ -103,6 +105,8 @@ export interface ClienteSala {
   alPresencia: (oyente: (personas: Persona[]) => void) => () => void;
   alSalaEliminada: (oyente: () => void) => () => void;
   alSalaActualizada: (oyente: (nombre: string) => void) => () => void;
+  // El anfitrión fijó, cambió o quitó el mensaje fijado (null = ninguno). También llega al entrar a la sala.
+  alMensajeFijado: (oyente: (mensaje: MensajeFijado | null) => void) => () => void;
   alEstado: (oyente: (estado: EstadoConexion) => void) => () => void;
   // Tras una caída de la conexión, avisa cuando ya se volvió a entrar a la sala (con otro socketId).
   alReunida: (oyente: (roomId: string) => void) => () => void;
@@ -231,6 +235,7 @@ function crearClienteReal(): ClienteSala {
   const reacciones = crearOyentes<Reaccion>();
   const moderacion = crearOyentes<EstadoModeracion>();
   const ordenes = crearOyentes<OrdenAnfitrion>();
+  const fijados = crearOyentes<MensajeFijado | null>();
   const unidas = new Set<string>(); // salas a las que hay que volver a entrar si se cae la conexión
   const esperando = new Set<string>(); // salas en las que espero que me acepten
   let ultimoEstado: EstadoConexion = "conectando";
@@ -290,6 +295,11 @@ function crearClienteReal(): ClienteSala {
   socket.on("mensaje", (mensaje: Mensaje) => mensajes.avisar(mensaje));
   socket.on("presencia", (datos: { personas?: Persona[] }) => presencia.avisar(datos.personas ?? []));
   socket.on("sala-eliminada", () => eliminada.avisar());
+  socket.on("mensaje-fijado", (datos: unknown) => {
+    const m = esObjeto(datos) && esObjeto(datos.mensaje) ? datos.mensaje : null;
+    const valido = m && [m.id, m.uid, m.username, m.texto, m.creadoEn].every((c) => typeof c === "string");
+    fijados.avisar(valido ? (m as unknown as MensajeFijado) : null);
+  });
   socket.on("sala-actualizada", (datos: { nombre?: string }) => {
     if (typeof datos?.nombre === "string") actualizada.avisar(datos.nombre);
   });
@@ -384,6 +394,7 @@ function crearClienteReal(): ClienteSala {
     alReaccion: reacciones.agregar,
     alModeracion: moderacion.agregar,
     alOrdenAnfitrion: ordenes.agregar,
+    alMensajeFijado: fijados.agregar,
 
     entrarVideollamada: async (roomId, camara, microfono) =>
       leerEntrada(await emitir(socket, "webrtc:entrar", { roomId, camara, microfono })),

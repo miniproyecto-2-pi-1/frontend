@@ -40,6 +40,7 @@ export interface SalaDatos {
   creadaEn?: string;
   esAdministrador?: boolean;
   anfitrionUid: string;
+  mensajeFijado?: MensajeFijado;
 }
 
 // Persona conectada a una sala (evento «presencia» del servidor de tiempo real).
@@ -56,6 +57,11 @@ export interface CitaMensaje {
   uid: string;
   username: string;
   texto: string;
+}
+
+// Mensaje que el anfitrión fijó arriba del chat.
+export interface MensajeFijado extends CitaMensaje {
+  creadoEn: string;
 }
 
 export interface Mensaje {

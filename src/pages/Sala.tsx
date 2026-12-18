@@ -33,7 +33,7 @@ import { useSalaTiempoReal } from "../hooks/useSalaTiempoReal";
 import { useTitulo } from "../hooks/useTitulo";
 import { useVideollamada } from "../hooks/useVideollamada";
 import type { EstadoPersona } from "../components/sala/estadoPersona";
-import type { Persona } from "../tipos";
+import type { MensajeFijado, Persona } from "../tipos";
 import { useSesion } from "../sesion/SesionContext";
 import type { OrdenAnfitrion } from "../tiempoReal";
 import type { SalaPropia } from "./MisSalas";
@@ -77,6 +77,8 @@ export function Sala() {
   const [mostrarCreada, setMostrarCreada] = useState(creada);
 
   const [sala, setSala] = useState<SalaPropia | null>(null);
+  // Mensaje fijado arriba del chat: llega al cargar la sala y cada vez que el anfitrión lo cambia.
+  const [mensajeFijado, setMensajeFijado] = useState<MensajeFijado | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -185,6 +187,13 @@ export function Sala() {
     setVentana(null);
   }, [fuera]);
 
+  // Solo el anfitrión: fija un mensaje del chat arriba para todos, o lo quita (null).
+  async function fijarMensaje(mensajeId: string | null) {
+    if (await participacion.enviar("anfitrion:fijar-mensaje", mensajeId ? { mensajeId } : {})) {
+      avisar(mensajeId ? "Mensaje fijado para todos" : "Mensaje fijado quitado", 2000);
+    }
+  }
+
   // La sala de espera se activa y se quita desde Participantes.
   async function cambiarEspera(activa: boolean) {
     if (await participacion.enviar("anfitrion:sala-espera", { activa })) {
@@ -217,6 +226,7 @@ export function Sala() {
       setEliminando(false);
       setEliminadaPorAnfitrion(true);
     });
+    const quitarFijado = cliente.alMensajeFijado(setMensajeFijado);
     const quitarActualizada = cliente.alSalaActualizada((nombre) => {
       setSala((actual) => (actual ? { ...actual, nombre } : actual));
       avisar(`El anfitrión cambió el nombre de la sala a «${nombre}»`);
@@ -224,6 +234,7 @@ export function Sala() {
     return () => {
       quitarEliminada();
       quitarActualizada();
+      quitarFijado();
     };
   }, [tiempoReal.cliente]);
 
@@ -954,6 +965,9 @@ export function Sala() {
                           historial={historial}
                           personas={personas}
                           miUid={miUid}
+                          fijado={mensajeFijado}
+                          soyAnfitrion={sala.esAdministrador === true}
+                          alFijar={(mensajeId) => void fijarMensaje(mensajeId)}
                         />
                       )}
                     </div>
