@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 
-// Lo que puedes hacer con otra persona desde la lista de participantes. Se abre debajo de su fila (no flotando encima),
-// porque la lista se desplaza y un menú flotante quedaría cortado.
+// Lo que puedes hacer con otra persona desde la lista de participantes: un menú pequeño que se abre al lado del botón ⋮
+// (lo posiciona ListaPersonas). Volumen y silenciar son solo para ti; lo demás lo hace el anfitrión para todos.
 export function OpcionesPersona({
   nombre,
   volumen,
@@ -15,12 +15,12 @@ export function OpcionesPersona({
 }) {
   const id = useId();
   return (
-    <div className="space-y-2 rounded-xl bg-sala-campo p-3 text-sm">
+    <div className="space-y-1.5 text-xs">
       {volumen !== null && (
         <div>
           <div className="flex items-center justify-between gap-2">
             <label htmlFor={id} className="font-semibold">
-              Volumen de {nombre} <span className="font-normal text-suave">(solo para ti)</span>
+              Volumen <span className="sr-only">de {nombre}</span> <span className="font-normal text-suave">(solo para ti)</span>
             </label>
             <button
               type="button"
@@ -41,7 +41,7 @@ export function OpcionesPersona({
             value={Math.round(volumen * 100)}
             aria-valuetext={`${Math.round(volumen * 100)} %`}
             onChange={(e) => alCambiarVolumen(Number(e.target.value) / 100)}
-            className="h-7 w-full accent-principal"
+            className="h-6 w-full accent-principal"
           />
         </div>
       )}
