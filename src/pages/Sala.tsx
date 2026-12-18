@@ -736,7 +736,7 @@ export function Sala() {
     // En computador la sala ocupa justo la pantalla. En celular se desplaza (Figma M07): video de alto fijo, panel con alto
     // suficiente para leer y la barra de controles pegada abajo (o a la derecha, si está en horizontal).
     <main id="contenido" tabIndex={-1} className="flex h-dvh min-h-0 flex-col bg-sala-fondo focus:outline-none max-lg:overflow-y-auto lg:overflow-hidden acostado:pr-[3.75rem]">
-      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-sala-tarjeta px-3 py-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 mx-3 mt-3 sm:px-4">
+      <header className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-sala-tarjeta px-3 py-2 shadow-[0_8px_30px_rgba(80,50,160,0.1)] dark:ring-1 dark:ring-white/5 mx-3 mb-3 mt-3 sm:mx-4 sm:px-4">
         <Link to="/salas" state={{ aviso: AVISO_SALIDA }} aria-label="Volver a Mis salas" className="inline-flex size-11 items-center justify-center rounded-[14px] bg-sala-campo text-texto shadow-sm hover:bg-principal-suave">
           {ICONO_ATRAS}
         </Link>
