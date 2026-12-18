@@ -782,11 +782,11 @@ export function Sala() {
                 title="Copiar ID"
                 onClick={() => void copiar()}
               >
+                <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
                 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="9" y="9" width="11" height="11" rx="2" />
                   <path d="M5 15V6a2 2 0 0 1 2-2h9" />
                 </svg>
-                <span className="min-w-0 truncate font-mono tracking-wide">{sala.id}</span>
               </button>
               <BotonCopiarEnlace etiqueta={`Copiar enlace de la sala ${sala.nombre}`} alPulsar={() => void copiarEnlace()} />
             </span>
@@ -991,11 +991,11 @@ export function Sala() {
                                   title="Copiar ID"
                                   className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace hover:bg-principal hover:text-white"
                                 >
+                                  <span className="font-mono tracking-wide">{sala.id}</span>
                                   <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <rect x="9" y="9" width="11" height="11" rx="2" />
                                     <path d="M5 15V6a2 2 0 0 1 2-2h9" />
                                   </svg>
-                                  <span className="font-mono tracking-wide">{sala.id}</span>
                                 </button>
                                 <BotonCopiarEnlace etiqueta="Copiar enlace de la sala" alPulsar={() => void copiarEnlace()} />
                               </div>
