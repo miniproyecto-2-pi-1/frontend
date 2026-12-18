@@ -723,6 +723,7 @@ export function Sala() {
               {sala.esAdministrador !== false && (
                 <MenuAcciones
                   etiqueta={`Más acciones de la sala ${sala.nombre}`}
+                  abrirHacia="derecha"
                   acciones={[
                     {
                       texto: "Cambiar nombre de sala",
@@ -743,19 +744,6 @@ export function Sala() {
                     },
                   ]}
                 />
-              )}
-              {/* Visible a simple vista para el anfitrión (en pantallas chicas queda en el menú ⋮). */}
-              {sala.esAdministrador !== false && (
-                <button
-                  type="button"
-                  className="ml-1 hidden min-h-9 items-center rounded-xl bg-principal-suave px-3 text-xs font-bold text-enlace transition-colors hover:bg-principal hover:text-white lg:inline-flex"
-                  onClick={(e) => {
-                    iniciadorRef.current = e.currentTarget;
-                    setEditando(true);
-                  }}
-                >
-                  Cambiar nombre
-                </button>
               )}
             </div>
 
